@@ -49,15 +49,14 @@ def copy_plot(source, destination, issues):
 
 def label_plot(path, label):
     with Image.open(path) as source:
-        if source.info.get("Spark settings style") == "legend":
-            return
         previous_label = source.info.get("Spark settings")
+        if source.info.get("Spark settings style") == "legend" and previous_label == label:
+            return
         image = source.convert("RGB")
         dpi = source.info.get("dpi", (150, 150))
     size = max(16, round(image.width * 0.018))
     band = 3 * size
     if previous_label:
-        label = previous_label
         image = image.crop((0, band, image.width, image.height))
     try:
         font = ImageFont.load_default(size=size)

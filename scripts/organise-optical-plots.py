@@ -110,7 +110,7 @@ if __name__ == "__main__":
 
         label_plot = import_module("report-vr22-sparks").label_plot
         mode, veto = args.spark_settings
-        fallback_runs = set()
+        run_labels = {}
         if mode == "off":
             label = "Spark removal off"
         else:
@@ -120,28 +120,37 @@ if __name__ == "__main__":
             width = 1000 * GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND
             label = f"{width:g} ms spark windows"
             if veto:
+                window_label = label
                 if veto == "adaptive":
-                    label += " | Adaptive veto (−1 s, up to +20 s)"
+                    label += " | Adaptive veto (padding varies by run)"
                 else:
                     before, after = map(float, veto.split(","))
                     label += f" | Veto ({-before:+g}, {after:+g}) s"
-                fallback_runs = {
-                    report.parents[1].name
-                    for report in (args.directory.parent / "optical").glob("*/diagnostics/spark_status.txt")
-                    if "Veto automatically disabled:" in report.read_text()
-                }
-                fallback_label = f"{width:g} ms spark windows | Veto automatically disabled"
+                for path in (args.directory.parent / "optical").glob("*/diagnostics/spark_status.txt"):
+                    report = dict(line.split(": ", 1) for line in path.read_text().splitlines()
+                                  if ": " in line)
+                    padding = report.get("Veto before/after each flagged window (s)")
+                    if "Veto automatically disabled" in report:
+                        run_label = window_label + " | Veto automatically disabled"
+                    elif veto == "adaptive" and padding:
+                        before, after = map(float, padding.split(" / "))
+                        run_label = window_label + f" | Adaptive veto ({-before:+g} s, {after:+g} s)"
+                    elif report.get("Spark count") == "0":
+                        run_label = window_label + " | No sparks detected"
+                    else:
+                        run_label = label
+                    run_labels[path.parents[1].name] = run_label
+                if len(set(run_labels.values())) == 1:
+                    label = next(iter(run_labels.values()))
+                elif any("Veto automatically disabled" in value for value in run_labels.values()):
+                    label += " | Veto automatically disabled for some runs"
             else:
                 label += " | Veto off"
         for path in sorted(args.directory.rglob("*.png")):
+            relative = path.relative_to(args.directory)
             plot_label = label
-            if fallback_runs:
-                relative = path.relative_to(args.directory)
-                if len(relative.parts) == 3 and relative.parts[0] == "optical_per_run":
-                    if relative.parts[1] in fallback_runs:
-                        plot_label = fallback_label
-                else:
-                    plot_label += " where applied | Veto automatically disabled for some runs"
+            if len(relative.parts) == 3 and relative.parts[0] == "optical_per_run":
+                plot_label = run_labels.get(relative.parts[1], label)
             label_plot(path, plot_label)
         sys.exit(0)
     if args.workflow_export:
