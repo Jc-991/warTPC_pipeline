@@ -76,7 +76,7 @@ Notes:
 
 ```
 ./workflow.sh -i <decoded_dataset_dir> -o <output_dir>
-              [--runs LIST] [--kind pressure|voltage] [--sparks on|off] [--veto B,A|off]
+              [--runs LIST] [--kind pressure|voltage] [--sparks on|off] [--veto adaptive|B,A|off]
               [--rebin-x off|N]
 ```
 
@@ -85,7 +85,8 @@ Notes:
 | `-i <decoded_dataset_dir>` | Decoded dataset from `decode.sh`, e.g. `~/warTPC/decoded_data/voltage-run-22-11-26`. Giving the raw folder instead stops with `... holds raw .tpx3 data; decode it first` |
 | `-o <output_dir>` | Results go to `<output_dir>/<name>_results/`, where `<name>` is the dataset folder's name. Created if missing |
 | `--runs LIST` | Comma-separated runs (default all) |
-| `--sparks on\|off`, `--veto B,A\|off` | Spark cut (default on) and the veto around each flagged window (default `1,20`) |
+| `--sparks on\|off` | Omit for one spark-cut fit. Use `on` for paired uncut and spark-cut fits or `off` for one uncut fit. |
+| `--veto adaptive\|B,A\|off` | Padding around each flagged window in the spark-cut fit (default `adaptive`) |
 | `--kind pressure\|voltage` | Whether this is a pressure or a voltage dataset, which sets the plot markers. Default: guessed from the dataset name (`pressure-pass-*`, `prp*`, `voltage-run-*`, `vr*`). If the guess fails, diamonds are used |
 | `--rebin-x off\|N` | X rebinning in the optical analysis: neighbouring X pixels merged in pairs for the 2D Gaussian fit **and** for the X projection before the sideband fits (see [rebinX(2)](#rebinx2-switch---rebin-x-onoff)). Default `off` = Matt's original analysis |
 | `-h, --help` | Show help |
@@ -96,8 +97,11 @@ descriptive name such as `pressure-pass-06` gives the clearest plots.
 ### Examples
 
 ```bash
-# Optical (spark cut with the 1 s / 20 s veto), then plots and before/after pairs
+# One spark-cut fit with the adaptive veto, then plots
 ./workflow.sh -i ~/warTPC/decoded_data/example -o ~/warTPC/results
+
+# Uncut and spark-cut fits, with paired before/after plots
+./workflow.sh -i ~/warTPC/decoded_data/example -o ~/warTPC/results --sparks on
 
 # Two runs only, 5 ms windows without the veto
 ./workflow.sh -i ~/warTPC/decoded_data/example -o ~/warTPC/results --runs vr22-06,vr22-07 --veto off
@@ -111,7 +115,7 @@ descriptive name such as `pressure-pass-06` gives the clearest plots.
 | 2 | Checks that the plot command is built | `.../build/plot not found` |
 | 3 | Creates `<output_dir>/<name>_results/` and starts the log | — |
 | 4 | Runs the fit stages below in order | Doesn't stop: failed runs are reported and the next step still runs |
-| 5 | Plots and before/after pairs into `<name>_results/plots/` | Doesn't stop |
+| 5 | Writes plots to `<name>_results/plots/` and pairs them with `--sparks on` | Doesn't stop |
 
 ## Decoding on import
 
@@ -185,15 +189,20 @@ Notes:
   a refit never repeats `tpx3dump`. Each selected run's folder is replaced and
   the other runs are kept, so a folder can mix settings if you refit only some
   runs; `spark_status.txt` in each run's `diagnostics/` records what was used.
+- If the padded veto would remove at least 50% of the run's input hits, the
+  fit uses only the flagged 5 ms windows and records the fallback in that report.
 - `--analysis FILE` swaps in another analysis script; `--rebin-x N` as in `workflow.sh`.
-- Without pairing (`--sparks off` or no before fit), use
+- When running the plot stage by hand for a single fit, use
   `stages/plot.sh -r R --organise` to give the plots their IDs.
 - On Hammer each stage loads `blackbox/setup_blackbox.sh` itself.
 
-`workflow.sh` applies the veto by default (`--veto 1,20`: every hit from 1 s
-before to 20 s after each flagged 5 ms window is removed, and that time is
-taken off the exposure). `--veto off` keeps only the 5 ms windows; `--veto B,A`
-sets other margins. `fit.sh` itself has no default: pass `--veto` explicitly.
+`workflow.sh` uses `--veto adaptive` by default. After detection, it pads each
+flagged 5 ms window by 1 s before and `min(20 s, exposure / (2 × spark count))`
+after. The calculation uses the original run exposure and the number of flagged
+5 ms bins before merging. With zero flagged bins, there is no veto. Use
+`--veto off` to remove only the flagged windows, or `--veto B,A` to set fixed
+padding. To use adaptive padding when calling `fit.sh` directly, pass
+`--veto adaptive`.
 
 The ToT-versus-arrival-time images use 5 ms time columns, the same windows as
 the spark grouping. A full run has more columns than the image has pixels, so
@@ -475,11 +484,10 @@ removes all hits in those windows, and subtracts their overlap with the run
 from the exposure. As in Matt’s original analysis, exposure is the last stored
 ToA minus the first, divided by 1e13 to give seconds. The first stored hit is
 time zero for the spark plots and grouping. The summary counts flagged windows
-as sparks. The workflow fits the same
-dataset before and after the cut, then writes ten PNGs,
-`run_summary.txt`, and `run_summary_readable.txt` for each optical run under
-`<name>_results/plots/optical_per_run/`. Copy that folder to transfer just
-the plots and summaries. Use `--sparks off` for a single uncut fit.
+as sparks. The workflow defaults to a single spark-cut fit. Use `--sparks on`
+to fit the dataset before and after the cut and export paired plots, or use
+`--sparks off` for a single uncut fit. Per-run plots and summaries are under
+`<name>_results/plots/optical_per_run/`.
 For fits without plots, run `stages/fit.sh` on its own.
 
 X rebinning is off by default. Use `--rebin-x 2` to merge pairs, or specify

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # ./workflow.sh -i decoded_data/<dataset> -o output/path/to/directory
-#               [--runs LIST] [--kind pressure|voltage] [--sparks on|off] [--veto B,A|off]
+#               [--runs LIST] [--kind pressure|voltage] [--sparks on|off] [--veto adaptive|B,A|off]
 #               [--rebin-x off|N]
 #
 # Starts from data decoded beforehand with scripts/stages/decode.sh (done once,
 # when a dataset is imported). Runs the optical stages in scripts/stages/ in
 # order (each can also be run on its own; see scripts/workflow.md):
-#   fit.sh --spark off (before/) -> fit.sh --spark remove
-#   -> plot.sh --from before -> plot.sh -> pair.sh
+#   Default: fit.sh --spark remove -> plot.sh
+#   --sparks on: also fit and plot before the cut, then pair the plots.
 # Optical only. Charge reads the raw dataset and is run on its own:
 #   build/charge -i <raw_dataset_dir> -o <output_dir>/<name>_results
 
@@ -19,7 +19,7 @@ BUILD="${WARTPC_BUILD:-$REPO/build}"
 usage() {
   cat <<EOF
 Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
-                         [--kind pressure|voltage] [--sparks on|off] [--veto B,A|off]
+                         [--kind pressure|voltage] [--sparks on|off] [--veto adaptive|B,A|off]
                          [--rebin-x off|N]
 
   -i, --input     decoded dataset from decode.sh, e.g. ~/warTPC/decoded_data/<dataset>
@@ -30,12 +30,12 @@ Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
                   <name>_results exists, selected runs go to <name>_results-01, -02, ...
   --kind K        pressure or voltage: marker type in the plots (default: guessed
                   from the dataset name, e.g. pressure-pass-06 or prp*)
-  --sparks on|off  grouped optical spark removal (default: on): runs
-                  before/after fits and export ten PNGs plus both summaries
-                  per run under <name>_results/plots/optical_per_run/
-  --veto B,A|off  with sparks on, also remove hits B s before to A s after each
-                  flagged 5 ms window (default: 1,20; "off" = only the 5 ms
-                  windows). WARTPC_SPARK_VETO_BEFORE_S / _AFTER_S also set it
+  --sparks on|off  on: fit before and after spark removal and pair the plots
+                  off: fit once without spark removal
+                  omitted: fit once with spark removal
+  --veto adaptive|B,A|off  pad each flagged 5 ms window (default: adaptive, 1 s before and
+                  min(20 s, exposure / spark count / 2) after). Use B,A for
+                  fixed seconds or off for 5 ms windows only.
   --rebin-x off|N  merge N adjacent X pixels in the optical fits (2, 4, 8, 16);
                   default: off
   -h, --help      show this help
@@ -49,7 +49,7 @@ EOF
 die() { echo "$*" >&2; exit 1; }
 
 cmdline="$0${*:+ $*}"
-name="" outdir="" kind="" sparks=on rebin_x=off selection="" veto="" veto_given=0
+name="" outdir="" kind="" sparks=remove rebin_x=off selection="" veto="" veto_given=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
@@ -62,7 +62,7 @@ while [[ $# -gt 0 ]]; do
       [[ -z "$outdir" ]] || die "output directory already specified"
       outdir="$2"; shift 2 ;;
     --plot) shift ;;  # plots are always made; accepted for older commands
-    --no-plot) die "--no-plot was removed; for fits only run: bash scripts/stages/fit.sh -r <results> -d <decoded_dataset> --spark remove --veto 1,20" ;;
+    --no-plot) die "--no-plot was removed; for fits only run: bash scripts/stages/fit.sh -r <results> -d <decoded_dataset> --spark remove --veto adaptive" ;;
     --run)
       # Kept so older "--run optical" commands still work; charge has moved out.
       [[ $# -ge 2 && "$2" == optical ]] \
@@ -78,8 +78,8 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 && ( "$2" == on || "$2" == off ) ]] || die "--sparks must be on or off"
       sparks="$2"; shift 2 ;;
     --veto)
-      [[ $# -ge 2 && ( "$2" == off || "$2" =~ ^[0-9.]+,[0-9.]+$ ) ]] \
-        || die "--veto needs BEFORE,AFTER in seconds (e.g. 1,20) or off"
+      [[ $# -ge 2 && ( "$2" == off || "$2" == adaptive || "$2" =~ ^[0-9.]+,[0-9.]+$ ) ]] \
+        || die "--veto needs adaptive, BEFORE,AFTER in seconds, or off"
       veto="$2"; veto_given=1; shift 2 ;;
     --rebin-x)
       [[ $# -ge 2 && "$2" =~ ^(off|1|2|4|8|16|on)$ ]] \
@@ -119,17 +119,17 @@ if [[ -n "$selection" ]]; then
     [[ -d "$dataset/optical/$run" ]] || die "run '$run' not found in $dataset/optical"
   done
 fi
-# Veto around each spark: --veto, else the environment variables, else 1 s / 20 s.
+# Veto around each spark: --veto, else the environment variables, else adaptive.
 if [[ $veto_given -eq 0 ]]; then
   if [[ -n "${WARTPC_SPARK_VETO_BEFORE_S:-}${WARTPC_SPARK_VETO_AFTER_S:-}" ]]; then
     veto="${WARTPC_SPARK_VETO_BEFORE_S:-0},${WARTPC_SPARK_VETO_AFTER_S:-0}"
   else
-    veto="1,20"
+    veto="adaptive"
   fi
 fi
 [[ "$veto" == off || "$veto" =~ ^0*\.?0*,0*\.?0*$ ]] && veto=""
 if [[ "$sparks" == off ]]; then
-  [[ $veto_given -eq 0 || -z "$veto" ]] || die "--veto needs --sparks on"
+  [[ $veto_given -eq 0 || -z "$veto" ]] || die "--veto padding requires a spark-cut fit"
   veto=""
 fi
 [[ -x "$BUILD/plot" ]] || die "$BUILD/plot not found; rebuild the project"
@@ -158,7 +158,7 @@ echo "# workflow started $(date '+%Y-%m-%d %H:%M:%S') on $(hostname)"
 echo "# command: $cmdline"
 echo "# dataset: $dataset"
 echo "# selection: ${selection:-all}"
-echo "# sparks:  $sparks (optical)$([[ "$sparks" == on ]] && { [[ -n "$veto" ]] && echo ", veto -${veto%,*} s / +${veto#*,} s" || echo ", no veto (5 ms windows only)"; })"
+echo "# sparks:  $sparks (optical)$([[ "$sparks" != off ]] && { [[ -n "$veto" ]] && echo ", veto $veto" || echo ", no veto (5 ms windows only)"; })"
 echo "# rebin-x: $rebin_x (optical)"
 echo "# log:     $log"
 
@@ -177,7 +177,7 @@ if [[ $pairing -eq 1 ]]; then
   echo "--- 1a. fit without spark removal (before/) ---"
   bash "$STAGES/fit.sh" -r "$results" --spark off "${fit_opts[@]}" || status=1
 fi
-if [[ "$sparks" == on ]]; then
+if [[ "$sparks" != off ]]; then
   echo "--- 1b. fit with spark removal ---"
   bash "$STAGES/fit.sh" -r "$results" --spark remove ${veto:+--veto "$veto"} "${fit_opts[@]}" || status=1
 else

@@ -2,13 +2,13 @@
 # Spark cut and optical fits, from the decoded HDF5 made by decode.sh (no tpx3dump).
 #
 #   fit.sh -r <results_dir> -d <decoded_dataset_dir> --spark off|remove
-#          [--veto BEFORE,AFTER] [--runs LIST] [--into DIR] [--rebin-x off|N] [--analysis FILE]
+#          [--veto adaptive|BEFORE,AFTER] [--runs LIST] [--into DIR] [--rebin-x off|N] [--analysis FILE]
 #
 #   -d DIR           decoded dataset from decode.sh, e.g. ~/warTPC/decoded_data/<dataset>
 #                    (read only; nothing from it is copied or linked into the results)
 #   --spark off      no cut; writes <results_dir>/before/optical/<run>/
 #   --spark remove   5 ms grouped spark cut; writes <results_dir>/optical/<run>/
-#   --veto 1,20      also remove hits 1 s before to 20 s after each flagged window
+#   --veto adaptive or BEFORE,AFTER   pad each flagged window
 #   --into DIR       write to <results_dir>/DIR instead ("." = the top level)
 #   --analysis FILE  use another analysis script (default blackbox/optical-analysis.py)
 #
@@ -32,7 +32,7 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 && ( "$2" == off || "$2" == remove ) ]] || die "--spark must be off or remove"
       spark="$2"; shift 2 ;;
     --veto)
-      [[ $# -ge 2 && "$2" =~ ^[0-9.]+,[0-9.]+$ ]] || die "--veto needs BEFORE,AFTER in seconds, e.g. 1,20"
+      [[ $# -ge 2 && ( "$2" == adaptive || "$2" =~ ^[0-9.]+,[0-9.]+$ ) ]] || die "--veto needs adaptive or BEFORE,AFTER in seconds"
       veto="$2"; shift 2 ;;
     --into) [[ $# -ge 2 ]] || die "--into needs a folder"; into="$2"; shift 2 ;;
     --runs) [[ $# -ge 2 ]] || die "--runs needs a list"; RUN_SELECTION="$2"; shift 2 ;;
@@ -65,13 +65,14 @@ select_runs "${available[@]+"${available[@]}"}"
 load_environment
 
 export WARTPC_SPARK_METHOD=grouped WARTPC_SPARK_MODE="$spark" WARTPC_REBIN=1 WARTPC_REBIN_X="$rebin_x"
-if [[ -n "$veto" ]]; then
+unset WARTPC_SPARK_VETO_ADAPTIVE WARTPC_SPARK_VETO_BEFORE_S WARTPC_SPARK_VETO_AFTER_S
+if [[ "$veto" == adaptive ]]; then
+  export WARTPC_SPARK_VETO_ADAPTIVE=1
+elif [[ -n "$veto" ]]; then
   export WARTPC_SPARK_VETO_BEFORE_S="${veto%,*}" WARTPC_SPARK_VETO_AFTER_S="${veto#*,}"
-else
-  unset WARTPC_SPARK_VETO_BEFORE_S WARTPC_SPARK_VETO_AFTER_S
 fi
 
-echo "# fit: spark $spark${veto:+, veto -${veto%,*} s / +${veto#*,} s}, rebin-x $rebin_x"
+echo "# fit: spark $spark${veto:+, veto $veto}, rebin-x $rebin_x"
 echo "# into: $dest"
 echo "# analysis: $analysis"
 mkdir -p "$dest/optical/results" "$dest/logs/fit" || die "cannot create $dest"

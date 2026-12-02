@@ -206,10 +206,16 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     In grouped remove mode, veto_before/veto_after (seconds, default from
     WARTPC_SPARK_VETO_BEFORE_S / WARTPC_SPARK_VETO_AFTER_S, else 0) widen each
     flagged window to [start - before, stop + after); overlapping vetoes merge.
+    WARTPC_SPARK_VETO_ADAPTIVE=1 uses 1 s before and up to half the
+    exposure per flagged window after, capped at 20 s.
+    If the padded cut would remove at least half the input hits, use only
+    the flagged windows for that run.
     """
     veto_before, veto_after = veto_padding(veto_before, veto_after)
+    adaptive = os.environ.get("WARTPC_SPARK_VETO_ADAPTIVE") == "1"
     padded = veto_before > 0 or veto_after > 0
     vetoes = []
+    veto_disabled_hits = None
     if mode is None:
         mode = os.environ.get("WARTPC_SPARK_MODE", "off").strip().lower()
     if mode not in ("off", "detect", "remove"):
@@ -238,9 +244,6 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
         if mode != "off":
             elapsed = elapsed_toa(toa)
             seconds = elapsed / TOA_TICKS_PER_SECOND
-            save_tot_spectrum(seconds, tot, width,
-                              report.with_name("tot-vs-time-before-sparks.png"),
-                              description=removal_description(mode, grouped, veto_before, veto_after))
             if grouped:
                 bins, inverse, _, values = group_tot(elapsed, tot, GROUPED_SPARK_WIDTH_TICKS)
                 cutoff, flagged = flag_sparks(values)
@@ -250,6 +253,10 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                     for bin_id in bins[flagged]
                 ]
                 if mode == "remove" and intervals:
+                    if adaptive:
+                        veto_before = 1.0
+                        veto_after = min(20.0, duration / (2 * len(intervals)))
+                        padded = True
                     if padded:
                         vetoes = padded_intervals(
                             intervals,
@@ -261,7 +268,13 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                         index = np.searchsorted(starts, elapsed, side="right") - 1
                         inside = (index >= 0) & (elapsed < stops[np.maximum(index, 0)])
                         keep = ~inside
-                    else:
+                        veto_removed = int(np.count_nonzero(inside))
+                        if 2 * veto_removed >= count:
+                            veto_disabled_hits = veto_removed
+                            veto_before = veto_after = 0.0
+                            padded = False
+                            vetoes = []
+                    if not padded:
                         keep = ~flagged[inverse]
                     excluded_ticks = sum(max(0, min(stop, span) - max(0, start))
                                          for start, stop in (vetoes if padded else intervals))
@@ -302,6 +315,9 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
             f"Spark count rule: occupied time bins with summed ToT > mean + {TOT_CUT_RMS} RMS",
             f"Grouping width (s): {GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND:g}",
         ))
+        if veto_disabled_hits is not None:
+            lines.append(f"Veto automatically disabled: padded cut would remove "
+                         f"{veto_disabled_hits} / {count} hits (at least 50%)")
         if padded:
             lines.extend((
                 f"Veto before/after each flagged window (s): {veto_before:g} / {veto_after:g}",
@@ -321,6 +337,10 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
         lines.append(f"{label}: {sparks}")
     report.write_text("\n".join(lines) + "\n")
     print(f"Spark mode: {mode}; spark count: {sparks}; removal applied: {status}; report: {report}", flush=True)
+    if count and mode != "off":
+        save_tot_spectrum(seconds, tot, width,
+                          report.with_name("tot-vs-time-before-sparks.png"),
+                          description=removal_description(mode, grouped, veto_before, veto_after))
     if rejected:
         raise ValueError(f"Spark cut rejected; see {report}")
     if count and mode != "off":

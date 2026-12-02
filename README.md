@@ -101,7 +101,7 @@ usage, output and troubleshooting are in [scripts/workflow.md](scripts/workflow.
 cd scripts
 ./unzip.sh example.zip ~/warTPC/data                                   # -> ~/warTPC/data/example/
 bash stages/decode.sh -i ~/warTPC/data/example -o ~/warTPC/decoded_data   # once: -> decoded_data/example/
-./workflow.sh -i ~/warTPC/decoded_data/example -o ~/warTPC/results       # fits (spark cut, 1 s/20 s veto), plots, pairs
+./workflow.sh -i ~/warTPC/decoded_data/example -o ~/warTPC/results       # one spark-cut fit (adaptive veto) and plots
 ./workflow.sh -i ~/warTPC/decoded_data/example -o ~/warTPC/results_rx --rebin-x 2   # with X rebinning
 ../build/charge -i ~/warTPC/data/example -o ~/warTPC/results/example_results     # charge, on its own
 ```
@@ -114,9 +114,9 @@ bash stages/decode.sh -i ~/warTPC/data/example -o ~/warTPC/decoded_data   # once
    If that folder already holds the data, it does nothing (`--force` unzips
    again).
 
-`workflow.sh` (never unzips; give it the unzipped folder):
-1. Runs `optical` and `charge` into `<output_dir>/<name>_results/`.
-2. Runs `plot` into `<output_dir>/<name>_results/plots/` (see [plot](#plot)).
+`workflow.sh` reads the decoded folder and runs the optical fit and plots under
+`<output_dir>/<name>_results/`. Use `--sparks on` for paired uncut and spark-cut
+fits and plots, or `--sparks off` for a single uncut fit.
 
 Everything `workflow.sh` prints is also saved to
 `<output_dir>/<name>_results/logs/workflow_<timestamp>.log`.

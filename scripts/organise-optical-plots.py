@@ -110,6 +110,7 @@ if __name__ == "__main__":
 
         label_plot = import_module("report-vr22-sparks").label_plot
         mode, veto = args.spark_settings
+        fallback_runs = set()
         if mode == "off":
             label = "Spark removal off"
         else:
@@ -119,12 +120,29 @@ if __name__ == "__main__":
             width = 1000 * GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND
             label = f"{width:g} ms spark windows"
             if veto:
-                before, after = map(float, veto.split(","))
-                label += f" | Veto ({-before:+g}, {after:+g}) s"
+                if veto == "adaptive":
+                    label += " | Adaptive veto (−1 s, up to +20 s)"
+                else:
+                    before, after = map(float, veto.split(","))
+                    label += f" | Veto ({-before:+g}, {after:+g}) s"
+                fallback_runs = {
+                    report.parents[1].name
+                    for report in (args.directory.parent / "optical").glob("*/diagnostics/spark_status.txt")
+                    if "Veto automatically disabled:" in report.read_text()
+                }
+                fallback_label = f"{width:g} ms spark windows | Veto automatically disabled"
             else:
                 label += " | Veto off"
         for path in sorted(args.directory.rglob("*.png")):
-            label_plot(path, label)
+            plot_label = label
+            if fallback_runs:
+                relative = path.relative_to(args.directory)
+                if len(relative.parts) == 3 and relative.parts[0] == "optical_per_run":
+                    if relative.parts[1] in fallback_runs:
+                        plot_label = fallback_label
+                else:
+                    plot_label += " where applied | Veto automatically disabled for some runs"
+            label_plot(path, plot_label)
         sys.exit(0)
     if args.workflow_export:
         add_plot_ids(args.directory / "summary_plots", "S", SUMMARY_PLOT_ORDER)

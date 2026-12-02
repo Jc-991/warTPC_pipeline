@@ -137,7 +137,9 @@ def main():
             padding = report.get("Veto before/after each flagged window (s)")
             if width is not None:
                 spark_label = f"{1000 * float(width):g} ms spark windows"
-                if padding:
+                if "Veto automatically disabled" in report:
+                    spark_label += " | Veto automatically disabled"
+                elif padding:
                     before_padding, after_padding = padding.split(" / ")
                     spark_label += f" | Veto ({-float(before_padding):+g}, {float(after_padding):+g}) s"
                 else:
