@@ -7,7 +7,9 @@ import os
 import numpy as np
 
 
-TOT_CUT_RMS = 10
+TOT_CUT_RMS = float(os.environ.get("WARTPC_SPARK_CUT_RMS", "10"))
+if not np.isfinite(TOT_CUT_RMS) or TOT_CUT_RMS <= 0:
+    raise ValueError("WARTPC_SPARK_CUT_RMS must be a positive finite number")
 TOA_TICKS_PER_SECOND = 10_000_000_000_000
 GROUPED_SPARK_WIDTH_TICKS = 5 * (TOA_TICKS_PER_SECOND // 1000)  # 5 ms of detector time
 
@@ -68,9 +70,9 @@ def removal_description(mode, grouped, veto_before=0.0, veto_after=0.0, excluded
     """One line naming the spark removal that was applied, for plot titles."""
     if grouped:
         width_ms = GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND * 1000
-        rule = f"{width_ms:g} ms windows with summed ToT > mean + {TOT_CUT_RMS} RMS"
+        rule = f"{width_ms:g} ms windows with summed ToT > mean + {TOT_CUT_RMS:g} RMS"
     else:
-        rule = f"hits with ToT > mean + {TOT_CUT_RMS} RMS"
+        rule = f"hits with ToT > mean + {TOT_CUT_RMS:g} RMS"
     if mode != "remove":
         return f"Spark tagging: {rule} (not removed)"
     if veto_before > 0 or veto_after > 0:
@@ -303,7 +305,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     ]
     if grouped:
         lines.extend((
-            f"Spark count rule: occupied time bins with summed ToT > mean + {TOT_CUT_RMS} RMS",
+            f"Spark count rule: occupied time bins with summed ToT > mean + {TOT_CUT_RMS:g} RMS",
             f"Grouping width (s): {GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND:g}",
         ))
         if padded:
@@ -318,7 +320,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
             lines.append(f"Veto since first hit (s): "
                          f"{start / TOA_TICKS_PER_SECOND:.13f} to {stop / TOA_TICKS_PER_SECOND:.13f}")
     else:
-        lines.append(f"Spark count rule: individual hits with ToT > mean + {TOT_CUT_RMS} RMS")
+        lines.append(f"Spark count rule: individual hits with ToT > mean + {TOT_CUT_RMS:g} RMS")
     if cutoff is not None:
         lines.append(f"ToT cut (strictly greater than): {cutoff:.9g}")
         label = "Time bins above ToT cut" if grouped else "Hits above ToT cut"

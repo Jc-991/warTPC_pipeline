@@ -430,11 +430,13 @@ def draw(ax, pts, color, kind):
             ax.plot(x, y, marker='x', color='k', ms=5, mew=1.2, zorder=5)
 
 
-def legend(ax, entries, any_flag):
+def legend(ax, entries, any_flag, *, hidden_errors=False):
     handles = [Line2D([], [], ls='none', marker=MARKER[k][0], color=c,
                       mfc=c if MARKER[k][1] else 'none', mew=1.3, label=n) for n, c, k in entries]
     if any_flag:
         handles.append(Line2D([], [], ls='none', marker='x', color='k', label='review flag (see notes)'))
+    if hidden_errors:
+        handles.append(Line2D([], [], ls='none', marker='x', color='.4', label='large error bar hidden'))
     if handles:
         ax.legend(handles=handles, fontsize=8)
 
@@ -535,8 +537,57 @@ def add_figure_footnote(fig, footnote):
     fig.text(.08, .025, footnote, fontsize=8, ha='left', va='bottom', color='.25')
 
 
+def set_metric_limits(ax, metric, scale):
+    ax.set_yscale(scale)
+    if metric in POSITION_METRICS:
+        ax.set_ylim(0, 256)
+    elif scale == "linear" and metric != "B_O_norm":
+        ax.set_ylim(bottom=0)
+
+
+def physics_error_limits(ax, points, metric, scale):
+    """Allow error bars to extend the central-value range by up to 25%."""
+    ax.set_yscale(scale)
+    ax.update_datalim([(x, y) for x, y, _, _ in points])
+    ax.autoscale_view()
+    if metric in POSITION_METRICS:
+        return 0, 256
+    low, high = ax.get_ylim()
+    if scale == "log":
+        margin = 0.25 * (np.log10(high) - np.log10(low))
+        return low / 10**margin, high * 10**margin
+    if metric != "B_O_norm":
+        low = 0
+    margin = 0.25 * (high - low)
+    return low - margin, high + margin
+
+
+def draw_comparison_points(ax, grouped_points, entries, metric, scale, notes, category):
+    all_points = [point for points, _ in grouped_points.values() for point in points]
+    if not all_points:
+        ax.text(.5, .5, 'No saved values', transform=ax.transAxes, ha='center', color='.4')
+        return False, False
+
+    low, high = physics_error_limits(ax, all_points, metric, scale)
+    any_flag = any_suppressed = False
+    for label, color, kind in entries:
+        series_points, used = grouped_points[label]
+        normal = []
+        for point, row in zip(series_points, used):
+            x, y, error, flag = point
+            if error is not None and (y - error < low or y + error > high):
+                ax.plot(x, y, marker='x', color=color, ms=7, mew=1.5, zorder=6)
+                any_suppressed = True
+                notes.append((label, row['run'], category, f'{metric} ({scale}): {y:g} ± {error:g}'))
+            else:
+                normal.append(point)
+                any_flag |= flag
+        draw(ax, normal, color, kind)
+    return any_flag, any_suppressed
+
+
 def comparison_plots(rows, folder, paper, warnings, notes, metrics=None, *, summary_dataset=None,
-                     footnote=None):
+                     footnote=None, hide_large_errors=False):
     folder.mkdir(parents=True, exist_ok=True)
     datasets = sorted({r['dataset'] for r in rows}, key=natural_key)
     color = {d: COLORS[i % len(COLORS)] for i, d in enumerate(datasets)}
@@ -548,25 +599,35 @@ def comparison_plots(rows, folder, paper, warnings, notes, metrics=None, *, summ
             continue
         scale = 'log' if metric in ('optical', 'v50') else 'linear'
         fig, ax = plt.subplots(figsize=(9, 6))
-        allpts, used_all, entries = [], [], []
-        for d in datasets:
-            pts, used = points([r for r in rows if r['dataset'] == d], metric, lambda r: r.get('v_over_p'), scale)
-            if pts:
-                draw(ax, pts, color[d], kind[d])
-                entries.append((d, color[d], kind[d]))
-                allpts += pts
-                used_all += used
-        clipped = finish(ax, scale, allpts, signed=metric in (*PROJECTION_METRICS, "S_O_over_B_O_ratio"))
-        if clipped:
-            warnings.append(f'{metric} comparison: upper error bar clipped for '
-                            + ', '.join(f"{used_all[i]['dataset']}/{used_all[i]['run']}" for i in clipped))
+        grouped_points = {
+            d: points([r for r in rows if r['dataset'] == d], metric, lambda r: r.get('v_over_p'), scale)
+            for d in datasets
+        }
+        entries = [(d, color[d], kind[d]) for d, (pts, _) in grouped_points.items() if pts]
+        if hide_large_errors:
+            any_flag, hidden_errors = draw_comparison_points(
+                ax, grouped_points, entries, metric, scale, notes, 'comparison error bar hidden')
+            ax.grid(alpha=.2)
+            set_metric_limits(ax, metric, scale)
+        else:
+            allpts, used_all = [], []
+            for d, c, k in entries:
+                pts, used = grouped_points[d]
+                draw(ax, pts, c, k)
+                allpts.extend(pts)
+                used_all.extend(used)
+            clipped = finish(ax, scale, allpts, signed=metric in (*PROJECTION_METRICS, "S_O_over_B_O_ratio"))
+            if clipped:
+                warnings.append(f'{metric} comparison: upper error bar clipped for '
+                                + ', '.join(f"{used_all[i]['dataset']}/{used_all[i]['run']}" for i in clipped))
+            if metric in POSITION_METRICS:
+                ax.set_ylim(0, 256)
+            elif metric == "S_O_over_B_O_ratio":
+                ax.set_ylim(bottom=0)
+            any_flag, hidden_errors = any(p[3] for p in allpts), False
         ax.set_xlabel(VP_LABEL)
         ax.set_ylabel(YLABEL[metric])
-        if metric in POSITION_METRICS:
-            ax.set_ylim(0, 256)
-        elif metric == "S_O_over_B_O_ratio":
-            ax.set_ylim(bottom=0)
-        legend(ax, entries, any(p[3] for p in allpts))
+        legend(ax, entries, any_flag, hidden_errors=hidden_errors)
         fig.tight_layout()
         if metric in SPARK_METRICS and len(entries) == 1:
             ax.set_title('One dataset with spark measurements')

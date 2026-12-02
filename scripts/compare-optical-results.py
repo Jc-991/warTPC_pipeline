@@ -15,21 +15,13 @@ sys.path.insert(0, str(REPO / "plotting"))
 import plot
 
 
-def set_metric_limits(ax, metric, scale):
-    ax.set_yscale(scale)
-    if metric in plot.POSITION_METRICS:
-        ax.set_ylim(0, 256)
-    elif scale == "linear" and metric != "B_O_norm":
-        ax.set_ylim(bottom=0)
-
-
 def streaming_label(label):
     label = re.sub(r"^pressure-pass-(\d+)", r"Pass \1", label)
     label = re.sub(r"^voltage-run-(\d+)-11-26", r"\1 Nov", label)
     return label.replace(" (", "\n(")
 
 
-def streaming_and_physics(rows, metrics, output, footnote=None):
+def streaming_and_physics(rows, metrics, output, notes, footnote=None):
     groups = {}
     for row in rows:
         groups.setdefault(row["dataset"], []).append(row)
@@ -53,28 +45,24 @@ def streaming_and_physics(rows, metrics, output, footnote=None):
                    xlabel="Run order within each dataset", ylabel=plot.YLABEL[metric])
             ax.tick_params(axis="x", labelsize=8)
             ax.grid(axis="y", alpha=.2)
-            set_metric_limits(ax, metric, scale)
+            plot.set_metric_limits(ax, metric, scale)
             plot.add_figure_footnote(fig, footnote)
             fig.savefig(output / "streaming" / f"{metric}_streaming_{scale}.png", dpi=150)
             plot.plt.close(fig)
 
-            columns = min(3, len(groups))
-            panels = (len(groups) + columns - 1) // columns
-            fig, axes = plot.plt.subplots(panels, columns, squeeze=False, sharex=True, sharey=True,
-                                         figsize=(4.2 * columns, 3.2 * panels), layout="constrained")
-            axes.flat[0].set_yscale(scale)
-            for ax, (label, group) in zip(axes.flat, groups.items()):
-                points, _ = plot.points(group, metric, lambda row: row.get("v_over_p"), scale)
-                plot.draw(ax, points, colors[label], group[0]["kind"])
-                if not points:
-                    ax.text(.5, .5, "No saved values", transform=ax.transAxes, ha="center", color=".4")
-                ax.set_title(label, fontsize=9)
-                ax.grid(alpha=.2)
-            for ax in list(axes.flat)[len(groups):]:
-                ax.set_visible(False)
-            set_metric_limits(axes.flat[0], metric, scale)
-            fig.supxlabel(plot.VP_LABEL)
-            fig.supylabel(plot.YLABEL[metric])
+            fig, ax = plot.plt.subplots(figsize=(11, 7), layout="constrained")
+            grouped_points = {
+                label: plot.points(group, metric, lambda row: row.get("v_over_p"), scale)
+                for label, group in groups.items()
+            }
+            entries = [(label, colors[label], groups[label][0]["kind"])
+                       for label, (points, _) in grouped_points.items() if points]
+            any_flag, any_suppressed = plot.draw_comparison_points(
+                ax, grouped_points, entries, metric, scale, notes, "physics error bar hidden")
+            ax.set(xlabel=plot.VP_LABEL, ylabel=plot.YLABEL[metric])
+            ax.grid(alpha=.2)
+            plot.set_metric_limits(ax, metric, scale)
+            plot.legend(ax, entries, any_flag, hidden_errors=any_suppressed)
             plot.add_figure_footnote(fig, footnote)
             fig.savefig(output / "physics" / f"{metric}_physics_{scale}.png", dpi=150)
             plot.plt.close(fig)
@@ -92,7 +80,7 @@ def main():
                         help="calibrated Figure 26 image; existing markers remain visible")
     parser.add_argument("--no-paper", action="store_true", help="skip the Figure 26 overlay")
     parser.add_argument("--spo", action=argparse.BooleanOptionalAction, default=True,
-                        help="generate combined streaming and panelled physics plots (default: on)")
+                        help="generate combined streaming and physics plots (default: on)")
     parser.add_argument("--historical-charge", action="store_true",
                         help="fill missing V50 and optical/V50 from matching runs in reference/history.csv")
     parser.add_argument("--exclude-runs", default="", help="comma-separated run IDs to omit from all plots")
@@ -189,11 +177,11 @@ def main():
     if omitted:
         footnote_lines.append(f'Omitted runs: {", ".join(sorted(omitted, key=plot.natural_key))}.')
     footnote = "\n".join(footnote_lines) or None
-    plot.comparison_plots(rows, output, paper, warnings, notes, metrics=metrics, footnote=footnote)
+    plot.comparison_plots(rows, output, paper, warnings, notes, metrics=metrics, footnote=footnote, hide_large_errors=True)
     organiser = runpy.run_path(str(REPO / "scripts" / "organise-optical-plots.py"))
     organiser["add_plot_ids"](output, "C", organiser["COMPARISON_PLOT_ORDER"])
     if args.spo:
-        streaming_and_physics(rows, metrics, output, footnote=footnote)
+        streaming_and_physics(rows, metrics, output, notes, footnote=footnote)
         for folder in ("streaming", "physics"):
             organiser["add_plot_ids"](output / folder, "S", organiser["SUMMARY_PLOT_ORDER"])
     plot.write_csv(output / "sources.csv", sources, ("series", "results_csv", "run_rows"))
