@@ -19,6 +19,8 @@ PLOT_ORDER = (
     "Y_mean_fit_distribution",
     "Y_RMS_fit_distribution",
     "B_O_norm_fit_distribution",
+    "tot-vs-time-retained-hits",
+    "tot-distribution-linear-y",
 )
 
 

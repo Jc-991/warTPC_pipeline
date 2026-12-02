@@ -119,7 +119,8 @@ def flag_grouped_sparks(values, iterative):
     return cutoff, flagged, counts
 
 
-def save_tot_distribution(tot, output, removed=None, *, grouped=False, description=None):
+def save_tot_distribution(tot, output, removed=None, *, grouped=False, description=None,
+                          yscale="log"):
     """Plot individual or time-grouped ToT values with the cut marked."""
     from matplotlib import pyplot as plt
 
@@ -148,9 +149,11 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
         ax.set(
             xlabel="Summed ToT per occupied time bin (stored units)" if grouped else "Hit ToT (stored units)",
             ylabel="Occupied time bins per histogram bin" if grouped else "Hits per bin",
-            xlim=(left - padding, right + padding), yscale="log",
+            xlim=(left - padding, right + padding), yscale=yscale,
             title="Grouped ToT distribution and spark cut" if grouped else "Hit ToT distribution and spark cut",
         )
+        if yscale == "linear":
+            ax.set_ylim(bottom=0)
         if description:  # narrower than the time plot: rule and window on separate lines
             ax.set_title(f"{ax.get_title()}\n" + description.replace("; ", ";\n"), fontsize=10)
         ax.legend()
@@ -161,8 +164,8 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
 
 
 def save_tot_spectrum(seconds, tot, width, output, removed=None, *, spark_times=None,
-                      windows=None, description=None):
-    """Plot the unfiltered ToT distribution as a function of run time."""
+                      windows=None, description=None, retained=None):
+    """Plot the ToT distribution against the original run time."""
     from matplotlib import pyplot as plt
     from matplotlib.colors import LogNorm
 
@@ -170,6 +173,10 @@ def save_tot_spectrum(seconds, tot, width, output, removed=None, *, spark_times=
     upper = max(0, int(np.floor(seconds.max() / width))) + 1
     edges = np.arange(lower, upper + 1) * width
     counts, _, tot_edges = np.histogram2d(seconds, tot, bins=(edges, 128))
+    original_max_tot = float(np.max(tot))
+    if retained is not None and not retained.all():
+        seconds, tot = seconds[retained], tot[retained]
+        counts, _, _ = np.histogram2d(seconds, tot, bins=(edges, tot_edges))
     # A full run has far more time columns than the image has pixels, and
     # drawing them directly drops most columns (a single 5 ms spark can vanish).
     # Show the largest bin of each group of columns per pixel instead.
@@ -196,6 +203,8 @@ def save_tot_spectrum(seconds, tot, width, output, removed=None, *, spark_times=
         fig.colorbar(image, ax=ax, label=label)
         ax.set(xlabel="Time relative to first stored hit (s)", ylabel="Hit ToT (stored units)",
                title="ToT versus arrival time before spark tagging")
+        if retained is not None:
+            ax.set_title(f"ToT versus arrival time after spark removal · {tot.size:,} retained hits")
         if removed is not None:
             ax.scatter(seconds[removed], tot[removed], s=24, facecolors="none",
                        edgecolors="tab:red", linewidths=0.8,
@@ -220,8 +229,7 @@ def save_tot_spectrum(seconds, tot, width, output, removed=None, *, spark_times=
             ax.legend(loc="upper right")
         if description:
             ax.set_title(f"{ax.get_title()}\n{description}", fontsize=10)
-        max_tot = float(np.max(tot))
-        ax.set_ylim(top=1.1 * max_tot if max_tot > 0 else tot_edges[-1])
+        ax.set_ylim(top=1.1 * original_max_tot if original_max_tot > 0 else tot_edges[-1])
         lines = plot_statistics(tot, tot_edges[0], tot_edges[-1], "ToT")
         draw_plot_statistics(ax, (*lines, f"Mean time (s) = {np.mean(seconds):.4g}",
                                   f"RMS time (s) = {np.std(seconds):.4g}"))
@@ -385,11 +393,19 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                               description=removal_description(mode, grouped, veto_before, veto_after,
                                                               excluded if grouped else None,
                                                               iterative=iterative))
+            if grouped:
+                save_tot_spectrum(seconds, tot, width,
+                                  report.with_name("tot-vs-time-retained-hits.png"),
+                                  retained=~removed_mask)
         histogram_mask = flagged if mode == "remove" else None
+        description = removal_description(mode, grouped, veto_before, veto_after,
+                                          iterative=iterative)
         save_tot_distribution(values, report.with_name("tot-distribution-before-sparks.png"),
-                              histogram_mask, grouped=grouped,
-                              description=removal_description(mode, grouped, veto_before, veto_after,
-                                                              iterative=iterative))
+                              histogram_mask, grouped=grouped, description=description)
+        if grouped:
+            save_tot_distribution(values, report.with_name("tot-distribution-linear-y.png"),
+                                  histogram_mask, grouped=True, description=description,
+                                  yscale="linear")
     return keep, duration, excluded
 
 

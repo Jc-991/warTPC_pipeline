@@ -378,7 +378,8 @@ def analyse_runs(src, out, rms_limit, warnings, issues):
                 else:
                     issues.append(f'{run}: missing optical/{run}/{rel}')
             for name in ('tot-vs-time-before-sparks.png', 'tot-vs-time-spark-removal.png',
-                         'tot-distribution-before-sparks.png'):
+                         'tot-vs-time-retained-hits.png',
+                         'tot-distribution-before-sparks.png', 'tot-distribution-linear-y.png'):
                 diagnostic = opt / 'diagnostics' / name
                 if diagnostic.is_file():
                     shutil.copy2(diagnostic, dst / name)
