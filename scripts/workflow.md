@@ -195,8 +195,8 @@ Notes:
 - On Hammer each stage loads `blackbox/setup_blackbox.sh` itself.
 
 `workflow.sh` uses `--veto adaptive` by default. After detection, it pads each
-flagged 5 ms window by 1 s before and `min(20 s, exposure / (2 × spark count))`
-after. The calculation uses the original run exposure and the number of flagged
+flagged 5 ms window by `U = min(20 s, exposure / (2 × spark count))` after and
+`D = min(1 s, U)` before. The calculation uses the original run exposure and the number of flagged
 5 ms bins before merging. With zero flagged bins, there is no veto. Use
 `--veto off` to remove only the flagged windows, or `--veto B,A` to set fixed
 padding. To use adaptive padding when calling `fit.sh` directly, pass

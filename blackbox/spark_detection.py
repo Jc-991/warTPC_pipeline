@@ -236,8 +236,8 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     In grouped remove mode, veto_before/veto_after (seconds, default from
     WARTPC_SPARK_VETO_BEFORE_S / WARTPC_SPARK_VETO_AFTER_S, else 0) widen each
     flagged window to [start - before, stop + after); overlapping vetoes merge.
-    WARTPC_SPARK_VETO_ADAPTIVE=1 uses 1 s before and up to half the
-    exposure per flagged window after, capped at 20 s.
+    WARTPC_SPARK_VETO_ADAPTIVE=1 pads after by half the exposure per flagged
+    window, capped at 20 s, and before by the same amount capped at 1 s.
     WARTPC_SPARK_ITERATIVE=1 repeats grouped detection until no new bins
     are flagged, then applies the veto to all flagged bins together.
     """
@@ -285,8 +285,8 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                 ]
                 if mode == "remove" and intervals:
                     if adaptive:
-                        veto_before = 1.0
                         veto_after = min(20.0, duration / (2 * len(intervals)))
+                        veto_before = min(1.0, veto_after)
                         padded = True
                     if padded:
                         vetoes = padded_intervals(
