@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ./workflow.sh -i decoded_data/<dataset> -o output/path/to/directory
 #               [--runs LIST] [--kind pressure|voltage] [--sparks on|off] [--veto adaptive|B,A|off]
-#               [--rebin-x off|N]
+#               [--spark-iterative on|off] [--rebin-x off|N]
 #
 # Starts from data decoded beforehand with scripts/stages/decode.sh (done once,
 # when a dataset is imported). Runs the optical stages in scripts/stages/ in
@@ -20,7 +20,7 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
                          [--kind pressure|voltage] [--sparks on|off] [--veto adaptive|B,A|off]
-                         [--rebin-x off|N]
+                         [--spark-iterative on|off] [--rebin-x off|N]
 
   -i, --input     decoded dataset from decode.sh, e.g. ~/warTPC/decoded_data/<dataset>
                   (holds optical/<run>/output.hdf5 and settings.csv)
@@ -36,6 +36,8 @@ Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
   --veto adaptive|B,A|off  pad each flagged 5 ms window (default: adaptive, 1 s before and
                   min(20 s, exposure / spark count / 2) after). Use B,A for
                   fixed seconds or off for 5 ms windows only.
+  --spark-iterative on|off  repeat grouped spark detection until no new bins
+                  are flagged (default: off). Applies to the spark-cut fit.
   --rebin-x off|N  merge N adjacent X pixels in the optical fits (2, 4, 8, 16);
                   default: off
   -h, --help      show this help
@@ -50,6 +52,10 @@ die() { echo "$*" >&2; exit 1; }
 
 cmdline="$0${*:+ $*}"
 name="" outdir="" kind="" sparks=remove rebin_x=off selection="" veto="" veto_given=0
+spark_iterative=off
+if [[ "${WARTPC_SPARK_ITERATIVE:-0}" == 1 ]]; then
+  spark_iterative=on
+fi
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
@@ -77,6 +83,9 @@ while [[ $# -gt 0 ]]; do
     --sparks)
       [[ $# -ge 2 && ( "$2" == on || "$2" == off ) ]] || die "--sparks must be on or off"
       sparks="$2"; shift 2 ;;
+    --spark-iterative)
+      [[ $# -ge 2 && ( "$2" == on || "$2" == off ) ]] || die "--spark-iterative must be on or off"
+      spark_iterative="$2"; shift 2 ;;
     --veto)
       [[ $# -ge 2 && ( "$2" == off || "$2" == adaptive || "$2" =~ ^[0-9.]+,[0-9.]+$ ) ]] \
         || die "--veto needs adaptive, BEFORE,AFTER in seconds, or off"
@@ -179,7 +188,11 @@ if [[ $pairing -eq 1 ]]; then
 fi
 if [[ "$sparks" != off ]]; then
   echo "--- 1b. fit with spark removal ---"
-  bash "$STAGES/fit.sh" -r "$results" --spark remove ${veto:+--veto "$veto"} "${fit_opts[@]}" || status=1
+  echo "# iterative spark detection: $spark_iterative"
+  iterative_flag=0
+  [[ "$spark_iterative" == on ]] && iterative_flag=1
+  WARTPC_SPARK_ITERATIVE="$iterative_flag" \
+    bash "$STAGES/fit.sh" -r "$results" --spark remove ${veto:+--veto "$veto"} "${fit_opts[@]}" || status=1
 else
   echo "--- 1. fit (spark removal off) ---"
   bash "$STAGES/fit.sh" -r "$results" --spark off --into . "${fit_opts[@]}" || status=1

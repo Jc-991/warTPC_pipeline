@@ -8,6 +8,8 @@ import numpy as np
 
 
 TOT_CUT_RMS = float(os.environ.get("WARTPC_SPARK_CUT_RMS", "10"))
+GROUPED_CUT_RMS = float(os.environ.get("WARTPC_SPARK_CUT_RMS", "5"))
+GROUPED_TOT_LIMIT = 2_700_000
 if not np.isfinite(TOT_CUT_RMS) or TOT_CUT_RMS <= 0:
     raise ValueError("WARTPC_SPARK_CUT_RMS must be a positive finite number")
 TOA_TICKS_PER_SECOND = 10_000_000_000_000
@@ -71,7 +73,7 @@ def removal_description(mode, grouped, veto_before=0.0, veto_after=0.0, excluded
     """One line naming the spark removal that was applied, for plot titles."""
     if grouped:
         width_ms = GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND * 1000
-        rule = f"{width_ms:g} ms windows with summed ToT > mean + {TOT_CUT_RMS:g} RMS"
+        rule = f"{width_ms:g} ms windows with {grouped_cut_rule()}"
     else:
         rule = f"hits with ToT > mean + {TOT_CUT_RMS:g} RMS"
     if iterative:
@@ -88,19 +90,30 @@ def removal_description(mode, grouped, veto_before=0.0, veto_after=0.0, excluded
     return text
 
 
-def flag_sparks(tot):
-    """Flag each hit strictly above the all-hit ToT cut."""
-    cutoff = float(np.mean(tot) + TOT_CUT_RMS * np.std(tot)) if len(tot) else None
+def grouped_cut_rule():
+    return f"summed ToT > mean + {GROUPED_CUT_RMS:g} RMS or > {GROUPED_TOT_LIMIT:g}"
+
+
+def tot_cutoff(mean, rms, grouped):
+    if grouped:
+        # Exceeding either threshold is equivalent to exceeding the lower one.
+        return min(mean + GROUPED_CUT_RMS * rms, GROUPED_TOT_LIMIT)
+    return mean + TOT_CUT_RMS * rms
+
+
+def flag_sparks(tot, *, grouped=False):
+    """Flag values strictly above the applicable ToT cut."""
+    cutoff = float(tot_cutoff(np.mean(tot), np.std(tot), grouped)) if len(tot) else None
     return cutoff, tot > cutoff if cutoff is not None else np.zeros(0, dtype=bool)
 
 
 def flag_grouped_sparks(values, iterative):
     """Return the initial cutoff, union of flagged bins, and counts per pass."""
-    cutoff, flagged = flag_sparks(values)
+    cutoff, flagged = flag_sparks(values, grouped=True)
     counts = [int(flagged.sum())]
     while iterative and counts[-1]:
         remaining = ~flagged
-        _, newly_flagged = flag_sparks(values[remaining])
+        _, newly_flagged = flag_sparks(values[remaining], grouped=True)
         flagged[remaining] = newly_flagged
         counts.append(int(newly_flagged.sum()))
     return cutoff, flagged, counts
@@ -128,7 +141,7 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
                       label=f"Removed ({int(removed.sum()):,} {unit})")
         ax.axvline(lower, color="black", linestyle="--", label=f"Mean − 5 RMS ({lower:.1f})")
         ax.axvline(upper, color="black", linestyle=":", label=f"Mean + 5 RMS ({upper:.1f})")
-        cutoff = mean + TOT_CUT_RMS * rms
+        cutoff = tot_cutoff(mean, rms, grouped)
         ax.axvline(cutoff, color="tab:red", linestyle="--", label=f"Initial ToT cut ({cutoff:.1f})")
         left, right = min(edges[0], lower), max(edges[-1], cutoff)
         padding = 0.02 * (right - left)
@@ -325,7 +338,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     ]
     if grouped:
         lines.extend((
-            f"Spark count rule: occupied time bins with summed ToT > mean + {TOT_CUT_RMS:g} RMS",
+            f"Spark count rule: occupied time bins with {grouped_cut_rule()}",
             f"Grouping width (s): {GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND:g}",
         ))
         if padded:
