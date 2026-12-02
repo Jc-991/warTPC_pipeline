@@ -66,13 +66,16 @@ def draw_plot_statistics(ax, lines, *, x=0.02, y=0.97):
             bbox=dict(facecolor="white", edgecolor=".5", alpha=0.92))
 
 
-def removal_description(mode, grouped, veto_before=0.0, veto_after=0.0, excluded=None):
+def removal_description(mode, grouped, veto_before=0.0, veto_after=0.0, excluded=None,
+                        *, iterative=False):
     """One line naming the spark removal that was applied, for plot titles."""
     if grouped:
         width_ms = GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND * 1000
         rule = f"{width_ms:g} ms windows with summed ToT > mean + {TOT_CUT_RMS:g} RMS"
     else:
         rule = f"hits with ToT > mean + {TOT_CUT_RMS:g} RMS"
+    if iterative:
+        rule += " (iterative)"
     if mode != "remove":
         return f"Spark tagging: {rule} (not removed)"
     if veto_before > 0 or veto_after > 0:
@@ -89,6 +92,18 @@ def flag_sparks(tot):
     """Flag each hit strictly above the all-hit ToT cut."""
     cutoff = float(np.mean(tot) + TOT_CUT_RMS * np.std(tot)) if len(tot) else None
     return cutoff, tot > cutoff if cutoff is not None else np.zeros(0, dtype=bool)
+
+
+def flag_grouped_sparks(values, iterative):
+    """Return the initial cutoff, union of flagged bins, and counts per pass."""
+    cutoff, flagged = flag_sparks(values)
+    counts = [int(flagged.sum())]
+    while iterative and counts[-1]:
+        remaining = ~flagged
+        _, newly_flagged = flag_sparks(values[remaining])
+        flagged[remaining] = newly_flagged
+        counts.append(int(newly_flagged.sum()))
+    return cutoff, flagged, counts
 
 
 def save_tot_distribution(tot, output, removed=None, *, grouped=False, description=None):
@@ -114,7 +129,7 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
         ax.axvline(lower, color="black", linestyle="--", label=f"Mean − 5 RMS ({lower:.1f})")
         ax.axvline(upper, color="black", linestyle=":", label=f"Mean + 5 RMS ({upper:.1f})")
         cutoff = mean + TOT_CUT_RMS * rms
-        ax.axvline(cutoff, color="tab:red", linestyle="--", label=f"ToT cut ({cutoff:.1f})")
+        ax.axvline(cutoff, color="tab:red", linestyle="--", label=f"Initial ToT cut ({cutoff:.1f})")
         left, right = min(edges[0], lower), max(edges[-1], cutoff)
         padding = 0.02 * (right - left)
         ax.set(
@@ -210,6 +225,8 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     flagged window to [start - before, stop + after); overlapping vetoes merge.
     WARTPC_SPARK_VETO_ADAPTIVE=1 uses 1 s before and up to half the
     exposure per flagged window after, capped at 20 s.
+    WARTPC_SPARK_ITERATIVE=1 repeats grouped detection until no new bins
+    are flagged, then applies the veto to all flagged bins together.
     """
     veto_before, veto_after = veto_padding(veto_before, veto_after)
     adaptive = os.environ.get("WARTPC_SPARK_VETO_ADAPTIVE") == "1"
@@ -224,6 +241,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     if method not in ("hit", "grouped"):
         raise ValueError("WARTPC_SPARK_METHOD must be hit or grouped")
     grouped = method == "grouped"
+    iterative = grouped and os.environ.get("WARTPC_SPARK_ITERATIVE") == "1"
     # Time columns of the ToT-versus-time image: the same 5 ms as the spark grouping.
     width = GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND
     count = len(toa)
@@ -231,6 +249,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     intervals = []
     values = tot
     cutoff = None
+    pass_counts = []
     flagged = np.zeros(0, dtype=bool)
     keep = None
     report = Path(report_path)
@@ -245,7 +264,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
             seconds = elapsed / TOA_TICKS_PER_SECOND
             if grouped:
                 bins, inverse, _, values = group_tot(elapsed, tot, GROUPED_SPARK_WIDTH_TICKS)
-                cutoff, flagged = flag_sparks(values)
+                cutoff, flagged, pass_counts = flag_grouped_sparks(values, iterative)
                 intervals = [
                     (int(bin_id) * GROUPED_SPARK_WIDTH_TICKS,
                      (int(bin_id) + 1) * GROUPED_SPARK_WIDTH_TICKS)
@@ -274,6 +293,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                     excluded = excluded_ticks / TOA_TICKS_PER_SECOND
             else:
                 cutoff, flagged = flag_sparks(values)
+                pass_counts = [int(flagged.sum())]
                 if mode == "remove" and flagged.any():
                     keep = ~flagged
         elif not grouped:
@@ -296,7 +316,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
         f"Mode: {mode}",
         f"Removal applied: {status}",
         f"Spark count: {sparks}",
-        f"Spark algorithm iterations: {int(mode != 'off' and cutoff is not None)}",
+        f"Spark algorithm iterations: {len(pass_counts)}",
         f"Candidate intervals: {len(intervals)}",
         f"Hits before/kept: {count} / {remaining}",
         f"Hits excluded: {removed}",
@@ -322,15 +342,20 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     else:
         lines.append(f"Spark count rule: individual hits with ToT > mean + {TOT_CUT_RMS:g} RMS")
     if cutoff is not None:
-        lines.append(f"ToT cut (strictly greater than): {cutoff:.9g}")
-        label = "Time bins above ToT cut" if grouped else "Hits above ToT cut"
+        cut_label = "Initial ToT cut" if iterative else "ToT cut"
+        lines.append(f"{cut_label} (strictly greater than): {cutoff:.9g}")
+        label = "Time bins flagged across all passes" if iterative else (
+            "Time bins above ToT cut" if grouped else "Hits above ToT cut")
         lines.append(f"{label}: {sparks}")
+    if pass_counts:
+        lines.append("New sparks per pass: " + ", ".join(map(str, pass_counts)))
     report.write_text("\n".join(lines) + "\n")
     print(f"Spark mode: {mode}; spark count: {sparks}; removal applied: {status}; report: {report}", flush=True)
     if count and mode != "off":
         save_tot_spectrum(seconds, tot, width,
                           report.with_name("tot-vs-time-before-sparks.png"),
-                          description=removal_description(mode, grouped, veto_before, veto_after))
+                          description=removal_description(mode, grouped, veto_before, veto_after,
+                                                          iterative=iterative))
     if rejected:
         raise ValueError(f"Spark cut rejected; see {report}")
     if count and mode != "off":
@@ -345,11 +370,13 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                               windows=[(start / TOA_TICKS_PER_SECOND, stop / TOA_TICKS_PER_SECOND)
                                        for start, stop in vetoes] or None,
                               description=removal_description(mode, grouped, veto_before, veto_after,
-                                                              excluded if grouped else None))
+                                                              excluded if grouped else None,
+                                                              iterative=iterative))
         histogram_mask = flagged if mode == "remove" else None
         save_tot_distribution(values, report.with_name("tot-distribution-before-sparks.png"),
                               histogram_mask, grouped=grouped,
-                              description=removal_description(mode, grouped, veto_before, veto_after))
+                              description=removal_description(mode, grouped, veto_before, veto_after,
+                                                              iterative=iterative))
     return keep, duration, excluded
 
 
