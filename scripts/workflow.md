@@ -477,7 +477,7 @@ the selected run gets a fresh directory with a suffix, printed by the workflow.
 
 `workflow.sh` enables grouped optical spark removal by default. It sums ToT
 in occupied 5 ms detector-time windows. It flags windows whose summed ToT is
-strictly above the grouped mean plus 5 RMS or above 2,700,000 stored ToT units.
+strictly above the grouped mean plus 5 RMS or above 1,000,000 stored ToT units.
 The workflow removes all hits in flagged windows and subtracts their overlap with the run
 from the exposure. As in Matt’s original analysis, exposure is the last stored
 ToA minus the first, divided by 1e13 to give seconds. The first stored hit is

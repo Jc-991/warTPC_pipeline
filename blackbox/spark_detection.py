@@ -9,7 +9,7 @@ import numpy as np
 
 TOT_CUT_RMS = float(os.environ.get("WARTPC_SPARK_CUT_RMS", "10"))
 GROUPED_CUT_RMS = float(os.environ.get("WARTPC_SPARK_CUT_RMS", "5"))
-GROUPED_TOT_LIMIT = 2_700_000
+GROUPED_TOT_LIMIT = 1_000_000
 if not np.isfinite(TOT_CUT_RMS) or TOT_CUT_RMS <= 0:
     raise ValueError("WARTPC_SPARK_CUT_RMS must be a positive finite number")
 TOA_TICKS_PER_SECOND = 10_000_000_000_000

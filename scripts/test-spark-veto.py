@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test the padded spark veto: remove hits from BEFORE s before to AFTER s after each spark.
 
-The grouped spark cut flags 5 ms windows above mean + 5 RMS or 2,700,000 summed ToT. With a
+The grouped spark cut flags 5 ms windows above mean + 5 RMS or 1,000,000 summed ToT. With a
 veto, every hit in [window start - BEFORE, window end + AFTER) is removed and
 overlapping vetoes are merged; the exposure loses the union of the vetoes
 inside the run.
