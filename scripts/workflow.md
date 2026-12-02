@@ -189,8 +189,6 @@ Notes:
   a refit never repeats `tpx3dump`. Each selected run's folder is replaced and
   the other runs are kept, so a folder can mix settings if you refit only some
   runs; `spark_status.txt` in each run's `diagnostics/` records what was used.
-- If the padded veto would remove at least 50% of the run's input hits, the
-  fit uses only the flagged 5 ms windows and records the fallback in that report.
 - `--analysis FILE` swaps in another analysis script; `--rebin-x N` as in `workflow.sh`.
 - When running the plot stage by hand for a single fit, use
   `stages/plot.sh -r R --organise` to give the plots their IDs.

@@ -208,14 +208,11 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     flagged window to [start - before, stop + after); overlapping vetoes merge.
     WARTPC_SPARK_VETO_ADAPTIVE=1 uses 1 s before and up to half the
     exposure per flagged window after, capped at 20 s.
-    If the padded cut would remove at least half the input hits, use only
-    the flagged windows for that run.
     """
     veto_before, veto_after = veto_padding(veto_before, veto_after)
     adaptive = os.environ.get("WARTPC_SPARK_VETO_ADAPTIVE") == "1"
     padded = veto_before > 0 or veto_after > 0
     vetoes = []
-    veto_disabled_hits = None
     if mode is None:
         mode = os.environ.get("WARTPC_SPARK_MODE", "off").strip().lower()
     if mode not in ("off", "detect", "remove"):
@@ -268,12 +265,6 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                         index = np.searchsorted(starts, elapsed, side="right") - 1
                         inside = (index >= 0) & (elapsed < stops[np.maximum(index, 0)])
                         keep = ~inside
-                        veto_removed = int(np.count_nonzero(inside))
-                        if 2 * veto_removed >= count:
-                            veto_disabled_hits = veto_removed
-                            veto_before = veto_after = 0.0
-                            padded = False
-                            vetoes = []
                     if not padded:
                         keep = ~flagged[inverse]
                     excluded_ticks = sum(max(0, min(stop, span) - max(0, start))
@@ -315,9 +306,6 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
             f"Spark count rule: occupied time bins with summed ToT > mean + {TOT_CUT_RMS} RMS",
             f"Grouping width (s): {GROUPED_SPARK_WIDTH_TICKS / TOA_TICKS_PER_SECOND:g}",
         ))
-        if veto_disabled_hits is not None:
-            lines.append(f"Veto automatically disabled: padded cut would remove "
-                         f"{veto_disabled_hits} / {count} hits (at least 50%)")
         if padded:
             lines.extend((
                 f"Veto before/after each flagged window (s): {veto_before:g} / {veto_after:g}",

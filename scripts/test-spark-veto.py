@@ -69,8 +69,8 @@ def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         keep0, _, duration, excl0 = run_cut(toa, tot, f"{tmp}/baseline", 0, 0)
         keep1, _, _, excl1 = run_cut(toa, tot, f"{tmp}/veto", 1, 20)
-        keep_fallback, _, _, excl_fallback = run_cut(toa, tot, f"{tmp}/fallback", 50, 100)
-        fallback_report = (Path(tmp) / "fallback" / "spark_status.txt").read_text()
+        keep_wide, _, _, excl_wide = run_cut(toa, tot, f"{tmp}/wide", 50, 150)
+        wide_report = (Path(tmp) / "wide" / "spark_status.txt").read_text()
         boundary_toa = np.arange(200, dtype=np.int64) * TICKS
         boundary_tot = np.ones(200)
         boundary_tot[50] = 1000
@@ -98,14 +98,12 @@ def self_test():
     check("veto exposure = 21.505 s + 1.1 s (clipped at the run end)", abs(excl1 - 22.605) < 1e-6)
     check("exposure before the cut is 300 s", abs(duration - 300.0) < 1e-9)
     check("environment variables give the same mask", keep_env is not None and np.array_equal(keep_env, keep1))
-    check("over-limit veto falls back to the 5 ms windows",
-          np.array_equal(keep_fallback, keep0) and excl_fallback == excl0)
-    check("report records the fallback and omits padded intervals",
-          "Veto automatically disabled:" in fallback_report
-          and "Veto since first hit (s):" not in fallback_report)
-    check("exactly 50% triggers the fallback",
-          boundary_kept == 199 and boundary_excluded == 0.005
-          and "100 / 200 hits" in boundary_report)
+    check("veto remains applied when it removes more than half the hits",
+          0 < keep_wide.sum() < len(toa) / 2 and excl_wide > excl0
+          and "Merged veto intervals: 2" in wide_report)
+    check("veto remains applied when it removes exactly half the hits",
+          boundary_kept == 100 and boundary_excluded == 100
+          and "Hits excluded: 100" in boundary_report)
     print("Self-test", "FAILED" if failures else "passed")
     return not failures
 
