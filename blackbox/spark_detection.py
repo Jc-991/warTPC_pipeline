@@ -156,7 +156,10 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
             ax.set_ylim(bottom=0)
         if description:  # narrower than the time plot: rule and window on separate lines
             ax.set_title(f"{ax.get_title()}\n" + description.replace("; ", ";\n"), fontsize=10)
-        ax.legend()
+        if grouped:
+            ax.legend(loc="center", bbox_to_anchor=(0.58, 0.5))
+        else:
+            ax.legend()
         draw_plot_statistics(ax, plot_statistics(tot, edges[0], edges[-1], "ToT"))
         fig.savefig(output, dpi=170)
     finally:
