@@ -29,8 +29,20 @@
 
 The run IDs use `prp5-18`, `prp5-19`, and `prp5-20`.
 
-## Next test
+## Iterative 5 RMS test
 
-Test iterative 5 RMS detection on `prp5-18`. Recalculate the mean and RMS of the summed ToT of the remaining occupied 5 ms bins after each pass. Exclude newly flagged bins from the next calculation and repeat until a pass flags zero new bins. Record the iteration count and per-pass spark counts in `spark_status.txt`.
+On `prp5-18`, iterative detection recalculated the mean and RMS of summed ToT after removing the bins flagged in each pass. It flagged 8, 2, and 0 new bins in three passes. The adaptive veto was applied once to the 10 unique flagged bins and excluded 27.357537 s, compared with 21.80775 s for the single-pass baseline. `spark_status.txt` records the per-pass counts. `--spark-iterative on|off` selects the workflow mode and defaults to off.
 
-For the first test, apply the adaptive veto once after detection converges, using the original exposure and the total number of uniquely flagged bins. Compare the result with the saved single-pass baseline of 8 flagged bins and 21.80775 s excluded. The iterative cut has not been implemented or run yet.
+## Revised spark cut and adaptive veto
+
+- The grouped cut flags a 5 ms bin when its summed ToT exceeds either mean + 5 RMS or a fixed threshold. The fixed threshold was lowered from 2.7 ms to 1 ms of cumulative ToT per 5 ms bin (from 2,700,000 ns to 1,000,000 ns). Production reruns used one detection pass.
+- The revised adaptive veto pads each flagged bin by `D = min(1 s, U)` before its start and `U = min(20 s, T / (2N))` after its end. `T` is the original exposure and `N` is the number of flagged bins before padding and merging.
+- At the 2.7 ms cutoff on `prp5-18`, both padding rules started from the same 1,531 flagged bins. Changing the padding increased usable exposure from 3.51 ms to 17.68 s, and the X sideband fit completed on the rerun.
+- At the 1 ms cutoff with `--veto off`, `prp5-18` flagged 5,344 bins and retained 33.28 s. The grouped cut removed the flagged bins without padding.
+- After testing adaptive padding at the 1 ms cutoff on `prp5-17` and `prp5-18`, all five pressure passes were rerun with the same settings. The Hammer results are under `~/warTPC/results/production/all-pressure-passes-5rms-or-1m-adaptive/` and the local export is under `~/Desktop/prp_new_cut_021226/`.
+
+## Diagnostic plots and next check
+
+- Plot 130 shows only the hits retained after spark removal, on the same time and ToT bins as plot 060. Plot 140 shows the same grouped ToT histogram as plot 050 with a linear y-axis. The per-run export also includes `run_summary_readable.txt`.
+- The plotting script now places plot 050’s statistics box above the middle legend. The 33 existing plot 050 PNGs in the local production export still use the upper-left box and would need regeneration from the decoded data.
+- Compare the number of flagged bins, usable exposure, and X/Y sideband fit stability across pressure passes 01–05 before settling on the cutoff.

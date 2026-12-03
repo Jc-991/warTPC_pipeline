@@ -391,7 +391,7 @@ def tpx_analysis(poly_type,mean,sig,tot_collapse,hit_collapse,signal_sig, sideba
     signal_high = int(round(mean+signal_sig*np.abs(sig),0))
     sideband_high = int(round(mean+sideband_sig*np.abs(sig),0))
         
-    if SAVE_SIGNAL_PLOTS or (save_standard_plot and axis == 0):
+    if SAVE_SIGNAL_PLOTS or (save_standard_plot and axis == 1):
         tot = plt.figure(figsize=(10,10))
         plt.imshow(perChipTOT)
         plt.xlim(0, 256)
@@ -638,20 +638,22 @@ signal_sig_list=[3,3,3,3,4,4,4,5,5,6]
 
 sideband_sig_list=[7,8,9,10,8,9,10,9,10,10]
 
-# --- Diagnostics (added): the X and Y projections exactly as tpx_analysis uses
-# them, with its signal and sideband regions marked, for EVERY setting, saved
+# --- Diagnostics (added): the active projection exactly as tpx_analysis uses
+# it, with its signal and sideband regions marked, for EVERY setting, saved
 # BEFORE any sideband/background fit. They exist even if that fit crashes.
 # A failure here only prints a warning; it never stops the analysis.
 try:
     sb_folder = diag_folder+"/sideband_regions"
     os.makedirs(sb_folder, exist_ok=True)
-    axes_info = [("X", xmean, xsig_proj, tot_x_collapse, hit_x_collapse),
-                 ("Y", ymean, ysig_proj, tot_y_collapse, hit_y_collapse)]
+    axes_info = [
+        # ("X", xmean, xsig_proj, tot_x_collapse, hit_x_collapse),
+        ("Y", ymean, ysig_proj, tot_y_collapse, hit_y_collapse),
+    ]
     sb_rows = []
     for aa in range(len(signal_sig_list)):
         s_sig, b_sig = signal_sig_list[aa], sideband_sig_list[aa]
-        fig, axs = plt.subplots(1, 2, figsize=(20, 7))
-        for ax, (axis_name, mean, sig, tot_p, hit_p) in zip(axs, axes_info):
+        fig, axs = plt.subplots(1, len(axes_info), figsize=(10 * len(axes_info), 7), squeeze=False)
+        for ax, (axis_name, mean, sig, tot_p, hit_p) in zip(axs[0], axes_info):
             # Same region definitions as in tpx_analysis
             sideband_low = int(round(mean-7*np.abs(sig), 0))
             signal_low = int(round(mean-3*np.abs(sig), 0))
@@ -724,17 +726,18 @@ def tpx_analysis_checked(*args):
         raise
 
 
+# Use only Y for the optical signal and background fits.
 for aa in range(len(signal_sig_list)):
-    tpx_analysis_checked("4th_degree",xmean, xsig_proj, tot_x_collapse,hit_x_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,4,directory,0,res_folder+"_x",total_time,spark_cutting)
+    # tpx_analysis_checked("4th_degree",xmean, xsig_proj, tot_x_collapse,hit_x_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,4,directory,0,res_folder+"_x",total_time,spark_cutting)
     tpx_analysis_checked("4th_degree",ymean, ysig_proj, tot_y_collapse,hit_y_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,4,directory,1,res_folder+"_y",total_time,spark_cutting)
-    tpx_analysis_checked("3rd_degree",xmean, xsig_proj, tot_x_collapse,hit_x_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,3,directory,0,res_folder+"_x",total_time,spark_cutting)
+    # tpx_analysis_checked("3rd_degree",xmean, xsig_proj, tot_x_collapse,hit_x_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,3,directory,0,res_folder+"_x",total_time,spark_cutting)
     tpx_analysis_checked("3rd_degree",ymean, ysig_proj, tot_y_collapse,hit_y_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,3,directory,1,res_folder+"_y",total_time,spark_cutting)
-    tpx_analysis_checked("2nd_degree",xmean, xsig_proj, tot_x_collapse,hit_x_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,2,directory,0,res_folder+"_x",total_time,spark_cutting)
+    # tpx_analysis_checked("2nd_degree",xmean, xsig_proj, tot_x_collapse,hit_x_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,2,directory,0,res_folder+"_x",total_time,spark_cutting)
     tpx_analysis_checked("2nd_degree",ymean, ysig_proj, tot_y_collapse,hit_y_collapse, signal_sig_list[aa], sideband_sig_list[aa],twoD_Gaussian,perChipTOT,2,directory,1,res_folder+"_y",total_time,spark_cutting)
 
-v2x=np.array([])
-v3x=np.array([])
-v4x=np.array([])
+# v2x=np.array([])
+# v3x=np.array([])
+# v4x=np.array([])
 
 v2y=np.array([])
 v3y=np.array([])
@@ -750,26 +753,26 @@ raw4y=np.array([])
 
 
 
-with open(path+"/"+directory+"/"+res_folder+"_x/2nd_degree/integrals.csv", "r") as f2x:
-    reader2x = csv.reader(f2x)
+# with open(path+"/"+directory+"/"+res_folder+"_x/2nd_degree/integrals.csv", "r") as f2x:
+    # reader2x = csv.reader(f2x)
 
-    for row2x in reader2x:
-        x2x = float(row2x[1])
-        v2x=np.append(v2x,x2x)
+    # for row2x in reader2x:
+        # x2x = float(row2x[1])
+        # v2x=np.append(v2x,x2x)
 
-with open(path+"/"+directory+"/"+res_folder+"_x/3rd_degree/integrals.csv", "r") as f3x:
-    reader3x = csv.reader(f3x)
+# with open(path+"/"+directory+"/"+res_folder+"_x/3rd_degree/integrals.csv", "r") as f3x:
+    # reader3x = csv.reader(f3x)
 
-    for row3x in reader3x:
-        x3x = float(row3x[1])
-        v3x=np.append(v3x,x3x)
+    # for row3x in reader3x:
+        # x3x = float(row3x[1])
+        # v3x=np.append(v3x,x3x)
 
-with open(path+"/"+directory+"/"+res_folder+"_x/4th_degree/integrals.csv", "r") as f4x:
-    reader4x = csv.reader(f4x)
+# with open(path+"/"+directory+"/"+res_folder+"_x/4th_degree/integrals.csv", "r") as f4x:
+    # reader4x = csv.reader(f4x)
 
-    for row4x in reader4x:
-        x4x = float(row4x[1])
-        v4x=np.append(v4x,x4x)
+    # for row4x in reader4x:
+        # x4x = float(row4x[1])
+        # v4x=np.append(v4x,x4x)
 
 with open(path+"/"+directory+"/"+res_folder+"_y/2nd_degree/integrals.csv", "r") as f2y:
     reader2y = csv.reader(f2y)
@@ -793,8 +796,8 @@ with open(path+"/"+directory+"/"+res_folder+"_y/4th_degree/integrals.csv", "r") 
         x4y = float(row4y[1])
         v4y=np.append(v4y,x4y)
         
-xmin = min(min(v2x), min(v3x), min(v2y), min(v3y), min(v4y))
-xmax = max(max(v2x), max(v3x), max(v2y), max(v3y), max(v4y))
+xmin = min(min(v2y), min(v3y), min(v4y))
+xmax = max(max(v2y), max(v3y), max(v4y))
 
 xmin *= 0.75
 xmax *= 1.25
@@ -802,9 +805,9 @@ xmax *= 1.25
 #xmin = 10 * math.floor(xmin / 10)
 #xmax = 10 * math.ceil(xmax / 10)
 
-h2x = ROOT.TH1F("h2x", "Poly2 Signal Histogram (X Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
-h3x = ROOT.TH1F("h3x", "Poly3 Signal Histogram (X Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
-h4x = ROOT.TH1F("h4x", "Poly4 Signal Histogram (X Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
+# h2x = ROOT.TH1F("h2x", "Poly2 Signal Histogram (X Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
+# h3x = ROOT.TH1F("h3x", "Poly3 Signal Histogram (X Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
+# h4x = ROOT.TH1F("h4x", "Poly4 Signal Histogram (X Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
 
 h2y = ROOT.TH1F("h2y", "Poly2 Signal Histogram (Y Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
 h3y = ROOT.TH1F("h3y", "Poly3 Signal Histogram (Y Collapse);Signal Integral (ms/s);Counts", 20,   xmin, xmax)
@@ -814,14 +817,14 @@ h4y = ROOT.TH1F("h4y", "Poly4 Signal Histogram (Y Collapse);Signal Integral (ms/
 #h3.SetCanExtend(ROOT.TH1.kAllAxes)
 #h4.SetCanExtend(ROOT.TH1.kAllAxes)
 
-for vx in v4x:
-    h4x.Fill(vx)
+# for vx in v4x:
+    # h4x.Fill(vx)
 
-for vvx in v2x:
-    h2x.Fill(vvx)
+# for vvx in v2x:
+    # h2x.Fill(vvx)
 
-for vvvx in v3x:
-    h3x.Fill(vvvx)
+# for vvvx in v3x:
+    # h3x.Fill(vvvx)
 
 for vy in v4y:
     h4y.Fill(vy)
@@ -833,13 +836,13 @@ for vvvy in v3y:
     h3y.Fill(vvvy)
     
 # Style
-h2x.SetFillColor(ROOT.kBlue)
-h3x.SetFillColor(ROOT.kBlue)
-h4x.SetFillColor(ROOT.kBlue)
+# h2x.SetFillColor(ROOT.kBlue)
+# h3x.SetFillColor(ROOT.kBlue)
+# h4x.SetFillColor(ROOT.kBlue)
 
-h2x.SetLineColor(ROOT.kBlue)
-h3x.SetLineColor(ROOT.kBlue)
-h4x.SetLineColor(ROOT.kBlue)
+# h2x.SetLineColor(ROOT.kBlue)
+# h3x.SetLineColor(ROOT.kBlue)
+# h4x.SetLineColor(ROOT.kBlue)
 
 h2y.SetFillColor(ROOT.kRed)
 h3y.SetFillColor(ROOT.kRed)
@@ -851,18 +854,18 @@ h4y.SetLineColor(ROOT.kRed)
 
 # Create stack
 hs = ROOT.THStack("hs", "Optical Signal Strength;Signal Integral (ms/s);Counts")
-hsx = ROOT.THStack("hs", "Optical Signal Strength (X Collapse);Signal Integral (ms/s);Counts")
+# hsx = ROOT.THStack("hs", "Optical Signal Strength (X Collapse);Signal Integral (ms/s);Counts")
 hsy = ROOT.THStack("hs", "Optical Signal Strength (Y Collapse);Signal Integral (ms/s);Counts")
 
 # Order matters:
 # h1 is drawn first (bottom)
 # h2 stacks on top
-hs.Add(h2x)
-hs.Add(h3x)
-hs.Add(h4x)
-hsx.Add(h2x)
-hsx.Add(h3x)
-hsx.Add(h4x)
+# hs.Add(h2x)
+# hs.Add(h3x)
+# hs.Add(h4x)
+# hsx.Add(h2x)
+# hsx.Add(h3x)
+# hsx.Add(h4x)
 
 hs.Add(h2y)
 hs.Add(h3y)
@@ -871,12 +874,13 @@ hsy.Add(h2y)
 hsy.Add(h3y)
 hsy.Add(h4y)
 
-hsum = h2x.Clone("hsum")
+# hsum = h2x.Clone("hsum")
+hsum = h2y.Clone("hsum")
 hsum.Reset()
 
-hsum.Add(h4x)
-hsum.Add(h2x)
-hsum.Add(h3x)
+# hsum.Add(h4x)
+# hsum.Add(h2x)
+# hsum.Add(h3x)
 
 hsum.Add(h4y)
 hsum.Add(h2y)
@@ -892,7 +896,7 @@ hs.Draw("HIST")
 
 # Legend
 leg = ROOT.TLegend(0.2, 0.7, 0.4, 0.9)
-leg.AddEntry(h2x, "X Collapse", "f")
+# leg.AddEntry(h2x, "X Collapse", "f")
 #leg.AddEntry(h3x, "3rd Degree Polynomial (X Collapse)", "f")
 #leg.AddEntry(h4x, "4th Degree Polynomial (X Collapse)", "f")
 leg.AddEntry(h2y, "Y Collapse", "f")
@@ -922,14 +926,14 @@ c.SaveAs(f"{path}/{directory}/Total-Stacked-{res_folder}.eps")
 
 if SAVE_SIGNAL_PLOTS:
     # Draw
-    cx = ROOT.TCanvas("cx", "cx", 800, 600)
-    hsx.Draw("HIST")
+    # cx = ROOT.TCanvas("cx", "cx", 800, 600)
+    # hsx.Draw("HIST")
 
-    hsum.Reset()
+    # hsum.Reset()
 
-    hsum.Add(h4x)
-    hsum.Add(h2x)
-    hsum.Add(h3x)
+    # hsum.Add(h4x)
+    # hsum.Add(h2x)
+    # hsum.Add(h3x)
 
     # Legend
     #legx = ROOT.TLegend(0.2, 0.7, 0.4, 0.9)
@@ -938,24 +942,24 @@ if SAVE_SIGNAL_PLOTS:
     #legx.AddEntry(h4x, "4th Degree Polynomial (X Collapse)", "f")
     #legx.Draw()
 
-    statsx = ROOT.TPaveText(0.75, 0.75, 0.95, 0.95, "NDC")
-    statsx.AddText(f"Entries = {hsum.GetEntries():.0f}")
-    statsx.AddText(f"Mean = {hsum.GetMean():.3f}")
-    statsx.AddText(f"RMS = {hsum.GetRMS():.3f}")
-    statsx.AddText(f"Percent = {(hsum.GetRMS()/hsum.GetMean())*100:.1f}%")
-    statsx.AddText(f"Underflow = {hsum.GetBinContent(0)}")
-    statsx.AddText(f"overflow = {hsum.GetBinContent(hsum.GetNbinsX()+1)}")
-    statsx.Draw()
+    # statsx = ROOT.TPaveText(0.75, 0.75, 0.95, 0.95, "NDC")
+    # statsx.AddText(f"Entries = {hsum.GetEntries():.0f}")
+    # statsx.AddText(f"Mean = {hsum.GetMean():.3f}")
+    # statsx.AddText(f"RMS = {hsum.GetRMS():.3f}")
+    # statsx.AddText(f"Percent = {(hsum.GetRMS()/hsum.GetMean())*100:.1f}%")
+    # statsx.AddText(f"Underflow = {hsum.GetBinContent(0)}")
+    # statsx.AddText(f"overflow = {hsum.GetBinContent(hsum.GetNbinsX()+1)}")
+    # statsx.Draw()
 
-    latex_ID = ROOT.TLatex()
-    latex_ID.SetNDC()
-    latex_ID.SetTextSize(0.03)
-    latex_ID.DrawLatex(0.10, 0.85, f"ID: {ID}")
+    # latex_ID = ROOT.TLatex()
+    # latex_ID.SetNDC()
+    # latex_ID.SetTextSize(0.03)
+    # latex_ID.DrawLatex(0.10, 0.85, f"ID: {ID}")
 
-    cx.Update()
-    cx.Draw()
-    cx.SaveAs(path+"/"+directory+"/"+res_folder+"_x/Stacked-"+res_folder+".png")
-    cx.SaveAs(path+"/"+directory+"/"+res_folder+"_x/Stacked-"+res_folder+".eps")
+    # cx.Update()
+    # cx.Draw()
+    # cx.SaveAs(path+"/"+directory+"/"+res_folder+"_x/Stacked-"+res_folder+".png")
+    # cx.SaveAs(path+"/"+directory+"/"+res_folder+"_x/Stacked-"+res_folder+".eps")
 
     hsum.Reset()
 
@@ -992,37 +996,37 @@ if SAVE_SIGNAL_PLOTS:
     cy.SaveAs(path+"/"+directory+"/"+res_folder+"_y/Stacked-"+res_folder+".png")
     cy.SaveAs(path+"/"+directory+"/"+res_folder+"_y/Stacked-"+res_folder+".eps")
 
-    c2x = ROOT.TCanvas("c2x", "c2x", 800, 600)
-    h2x.Draw("HIST")
+    # c2x = ROOT.TCanvas("c2x", "c2x", 800, 600)
+    # h2x.Draw("HIST")
 
-    latex_ID = ROOT.TLatex()
-    latex_ID.SetNDC()
-    latex_ID.SetTextSize(0.03)
-    latex_ID.DrawLatex(0.1, 0.85, f"ID: {ID}")
+    # latex_ID = ROOT.TLatex()
+    # latex_ID.SetNDC()
+    # latex_ID.SetTextSize(0.03)
+    # latex_ID.DrawLatex(0.1, 0.85, f"ID: {ID}")
 
-    c2x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/2nd_degree/poly2-signal-hist_x.png")
-    c2x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/2nd_degree/poly2-signal-hist_x.eps")
+    # c2x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/2nd_degree/poly2-signal-hist_x.png")
+    # c2x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/2nd_degree/poly2-signal-hist_x.eps")
 
-    c3x = ROOT.TCanvas("c3x", "c3x", 800, 600)
-    h3x.Draw("HIST")
+    # c3x = ROOT.TCanvas("c3x", "c3x", 800, 600)
+    # h3x.Draw("HIST")
 
-    latex_ID = ROOT.TLatex()
-    latex_ID.SetNDC()
-    latex_ID.SetTextSize(0.03)
-    latex_ID.DrawLatex(0.1, 0.85, f"ID: {ID}")
+    # latex_ID = ROOT.TLatex()
+    # latex_ID.SetNDC()
+    # latex_ID.SetTextSize(0.03)
+    # latex_ID.DrawLatex(0.1, 0.85, f"ID: {ID}")
 
-    c3x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/3rd_degree/poly3-signal-hist_x.png")
-    c3x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/3rd_degree/poly3-signal-hist_x.eps")
+    # c3x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/3rd_degree/poly3-signal-hist_x.png")
+    # c3x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/3rd_degree/poly3-signal-hist_x.eps")
 
-    c4x = ROOT.TCanvas("c4x", "c4x", 800, 600)
-    h4x.Draw("HIST")
+    # c4x = ROOT.TCanvas("c4x", "c4x", 800, 600)
+    # h4x.Draw("HIST")
 
-    latex_ID = ROOT.TLatex()
-    latex_ID.SetNDC()
-    latex_ID.SetTextSize(0.03)
-    latex_ID.DrawLatex(0.1, 0.85, f"ID: {ID}")
+    # latex_ID = ROOT.TLatex()
+    # latex_ID.SetNDC()
+    # latex_ID.SetTextSize(0.03)
+    # latex_ID.DrawLatex(0.1, 0.85, f"ID: {ID}")
 
-    c4x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/4th_degree/poly4-signal-hist_x.png")
+    # c4x.SaveAs(path+"/"+directory+"/"+res_folder+"_x/4th_degree/poly4-signal-hist_x.png")
 
     c2y = ROOT.TCanvas("c2y", "c2y", 800, 600)
     h2y.Draw("HIST")

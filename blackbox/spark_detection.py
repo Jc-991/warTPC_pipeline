@@ -8,8 +8,6 @@ import numpy as np
 
 
 TOT_CUT_RMS = float(os.environ.get("WARTPC_SPARK_CUT_RMS", "10"))
-GROUPED_CUT_RMS = float(os.environ.get("WARTPC_SPARK_CUT_RMS", "5"))
-GROUPED_TOT_LIMIT = 1_000_000
 if not np.isfinite(TOT_CUT_RMS) or TOT_CUT_RMS <= 0:
     raise ValueError("WARTPC_SPARK_CUT_RMS must be a positive finite number")
 TOA_TICKS_PER_SECOND = 10_000_000_000_000
@@ -63,8 +61,8 @@ def plot_statistics(values, lower=None, upper=None, quantity=None):
     )
 
 
-def draw_plot_statistics(ax, lines, *, x=0.02, y=0.97):
-    ax.text(x, y, "\n".join(lines), transform=ax.transAxes, va="top", fontsize=8,
+def draw_plot_statistics(ax, lines, *, x=0.02, y=0.97, ha="left"):
+    ax.text(x, y, "\n".join(lines), transform=ax.transAxes, va="top", ha=ha, fontsize=8,
             bbox=dict(facecolor="white", edgecolor=".5", alpha=0.92))
 
 
@@ -91,29 +89,28 @@ def removal_description(mode, grouped, veto_before=0.0, veto_after=0.0, excluded
 
 
 def grouped_cut_rule():
-    return f"summed ToT > mean + {GROUPED_CUT_RMS:g} RMS or > {GROUPED_TOT_LIMIT:g}"
+    return f"summed ToT > mean + {TOT_CUT_RMS:g} RMS"
 
 
-def tot_cutoff(mean, rms, grouped):
-    if grouped:
-        # Exceeding either threshold is equivalent to exceeding the lower one.
-        return min(mean + GROUPED_CUT_RMS * rms, GROUPED_TOT_LIMIT)
-    return mean + TOT_CUT_RMS * rms
+def tot_cutoff(mean, rms):
+    cutoff = mean + TOT_CUT_RMS * rms
+    # Experimental grouped tail cut: cutoff = min(cutoff, 1_000_000)
+    return cutoff
 
 
-def flag_sparks(tot, *, grouped=False):
+def flag_sparks(tot):
     """Flag values strictly above the applicable ToT cut."""
-    cutoff = float(tot_cutoff(np.mean(tot), np.std(tot), grouped)) if len(tot) else None
+    cutoff = float(tot_cutoff(np.mean(tot), np.std(tot))) if len(tot) else None
     return cutoff, tot > cutoff if cutoff is not None else np.zeros(0, dtype=bool)
 
 
 def flag_grouped_sparks(values, iterative):
     """Return the initial cutoff, union of flagged bins, and counts per pass."""
-    cutoff, flagged = flag_sparks(values, grouped=True)
+    cutoff, flagged = flag_sparks(values)
     counts = [int(flagged.sum())]
     while iterative and counts[-1]:
         remaining = ~flagged
-        _, newly_flagged = flag_sparks(values[remaining], grouped=True)
+        _, newly_flagged = flag_sparks(values[remaining])
         flagged[remaining] = newly_flagged
         counts.append(int(newly_flagged.sum()))
     return cutoff, flagged, counts
@@ -129,7 +126,8 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
     try:
         mean = float(np.mean(tot))
         rms = float(np.std(tot))
-        lower, upper = mean - 5 * rms, mean + 5 * rms
+        lower = mean - TOT_CUT_RMS * rms
+        cutoff = tot_cutoff(mean, rms)
         unit = "time bins" if grouped else "hits"
         if removed is None:
             ax.stairs(counts, edges, fill=True, color="tab:blue", label="All hits before tagging")
@@ -140,10 +138,10 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
                       label=f"Kept ({int((~removed).sum()):,} {unit})")
             ax.stairs(counts, edges, baseline=kept_counts, fill=True, color="tab:red",
                       label=f"Removed ({int(removed.sum()):,} {unit})")
-        ax.axvline(lower, color="black", linestyle="--", label=f"Mean − 5 RMS ({lower:.1f})")
-        ax.axvline(upper, color="black", linestyle=":", label=f"Mean + 5 RMS ({upper:.1f})")
-        cutoff = tot_cutoff(mean, rms, grouped)
-        ax.axvline(cutoff, color="tab:red", linestyle="--", label=f"Initial ToT cut ({cutoff:.1f})")
+        ax.axvline(lower, color="black", linestyle="--",
+                   label=f"Mean − {TOT_CUT_RMS:g} RMS ({lower:.1f})")
+        ax.axvline(cutoff, color="tab:red", linestyle="--",
+                   label=f"Initial ToT cut: mean + {TOT_CUT_RMS:g} RMS ({cutoff:.1f})")
         left, right = min(edges[0], lower), max(edges[-1], cutoff)
         padding = 0.02 * (right - left)
         ax.set(
@@ -160,7 +158,11 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
             ax.legend(loc="center", bbox_to_anchor=(0.58, 0.5))
         else:
             ax.legend()
-        draw_plot_statistics(ax, plot_statistics(tot, edges[0], edges[-1], "ToT"))
+        statistics = plot_statistics(tot, edges[0], edges[-1], "ToT")
+        if grouped and yscale == "log":
+            draw_plot_statistics(ax, statistics, x=0.58, y=0.92, ha="center")
+        else:
+            draw_plot_statistics(ax, statistics)
         fig.savefig(output, dpi=170)
     finally:
         plt.close(fig)
@@ -248,7 +250,7 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
     WARTPC_SPARK_VETO_BEFORE_S / WARTPC_SPARK_VETO_AFTER_S, else 0) widen each
     flagged window to [start - before, stop + after); overlapping vetoes merge.
     WARTPC_SPARK_VETO_ADAPTIVE=1 pads after by half the exposure per flagged
-    window, capped at 20 s, and before by the same amount capped at 1 s.
+    window, capped at 20 s, and before by 1 s.
     WARTPC_SPARK_ITERATIVE=1 repeats grouped detection until no new bins
     are flagged, then applies the veto to all flagged bins together.
     """
@@ -297,7 +299,8 @@ def spark_cut(toa, tot, report_path, *, mode=None, veto_before=None, veto_after=
                 if mode == "remove" and intervals:
                     if adaptive:
                         veto_after = min(20.0, duration / (2 * len(intervals)))
-                        veto_before = min(1.0, veto_after)
+                        #veto_before = min(1.0, veto_after)
+                        veto_before = 1.0
                         padded = True
                     if padded:
                         vetoes = padded_intervals(

@@ -35,7 +35,7 @@ Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
                   omitted: fit once with spark removal
   --veto adaptive|B,A|off  pad each flagged 5 ms window (default: adaptive).
                   Pad after by U = min(20 s, exposure / (2 * spark count)) and
-                  before by min(1 s, U). Use B,A for
+                  before by 1 s. Use B,A for
                   fixed seconds or off for 5 ms windows only.
   --spark-iterative on|off  repeat grouped spark detection until no new bins
                   are flagged (default: off). Applies to the spark-cut fit.

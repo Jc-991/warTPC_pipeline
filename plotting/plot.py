@@ -33,7 +33,7 @@ V50_METHOD = ('scipy find_peaks on a 199-bin 0-6000 mV histogram of channel-B pu
 # background fit, the same whether rebin-x is on or off. Everything else stays
 # in optical/<run>/.
 OPTICAL_PER_RUN = {
-    'signal-integral_x/2nd_degree/4to8/ToT-image.png': '2D_integrated_ToT.png',
+    'signal-integral_y/2nd_degree/4to8/ToT-image.png': '2D_integrated_ToT.png',
     'signal-integral_x/2nd_degree/4to8/4to8_signal.png': 'x_projection_signal.png',
     'signal-integral_y/2nd_degree/4to8/4to8_signal.png': 'y_projection_signal.png',
     'Total-Stacked-signal-integral.png': 'combined_integral_distribution.png',
@@ -372,10 +372,15 @@ def analyse_runs(src, out, rms_limit, warnings, issues):
             if variations.is_file() and (opt / 'integral.csv').is_file():
                 shutil.copy2(variations, dst / variations.name)
                 plot_projection_distributions(variations, dst.parent, run)
+            y_image = opt / 'signal-integral_y/2nd_degree/4to8/ToT-image.png'
+            x_image = opt / 'signal-integral_x/2nd_degree/4to8/ToT-image.png'
             for rel, name in OPTICAL_PER_RUN.items():
-                if (opt / rel).is_file():
-                    shutil.copy2(opt / rel, dst / name)
-                else:
+                source = opt / rel
+                if name == '2D_integrated_ToT.png' and not source.is_file() and x_image.is_file():
+                    source = x_image
+                if source.is_file():
+                    shutil.copy2(source, dst / name)
+                elif name != 'x_projection_signal.png' or not y_image.is_file():
                     issues.append(f'{run}: missing optical/{run}/{rel}')
             for name in ('tot-vs-time-before-sparks.png', 'tot-vs-time-spark-removal.png',
                          'tot-vs-time-retained-hits.png',

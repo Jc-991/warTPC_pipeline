@@ -196,8 +196,8 @@ Notes:
 
 `workflow.sh` uses `--veto adaptive` by default. After detection, it pads each
 flagged 5 ms window by `U = min(20 s, exposure / (2 × spark count))` after and
-`D = min(1 s, U)` before. The calculation uses the original run exposure and the number of flagged
-5 ms bins before merging. With zero flagged bins, there is no veto. Use
+1 s before. The calculation uses the original run exposure and the number of
+flagged 5 ms bins before merging. With zero flagged bins, there is no veto. Use
 `--veto off` to remove only the flagged windows, or `--veto B,A` to set fixed
 padding. To use adaptive padding when calling `fit.sh` directly, pass
 `--veto adaptive`.
@@ -319,7 +319,7 @@ In spark-removal mode, the per-run summary also includes these marked-up plots:
 
 | File | What it shows |
 |---|---|
-| `tot-distribution-before-sparks.png` | Filled, stacked histogram of kept and removed hits, with two lines marking the all-hit mean ± 5 RMS |
+| `tot-distribution-before-sparks.png` | Filled, stacked histogram of kept and removed hits, with two lines marking the mean ± the configured RMS threshold |
 | `tot-vs-time-spark-removal.png` | The original ToT-versus-arrival-time spectrum with individual removed hits circled |
 
 The unannotated `tot-vs-time-before-sparks.png` remains available for comparison.
@@ -477,7 +477,7 @@ the selected run gets a fresh directory with a suffix, printed by the workflow.
 
 `workflow.sh` enables grouped optical spark removal by default. It sums ToT
 in occupied 5 ms detector-time windows. It flags windows whose summed ToT is
-strictly above the grouped mean plus 5 RMS or above 1,000,000 stored ToT units.
+strictly above the grouped mean plus 10 RMS by default. Set `WARTPC_SPARK_CUT_RMS` to override it.
 The workflow removes all hits in flagged windows and subtracts their overlap with the run
 from the exposure. As in Matt’s original analysis, exposure is the last stored
 ToA minus the first, divided by 1e13 to give seconds. The first stored hit is
