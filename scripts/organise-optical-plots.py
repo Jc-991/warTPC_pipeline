@@ -41,6 +41,8 @@ SUMMARY_PLOT_ORDER = (
     "ratio_streaming_linear", "ratio_physics_linear",
     "S_O_over_B_O_ratio_streaming_linear", "S_O_over_B_O_ratio_physics_linear",
     "B_O_norm_streaming_linear", "B_O_norm_physics_linear",
+    "S_O_over_B_O_ratio_streaming_log", "S_O_over_B_O_ratio_physics_log",
+    "B_O_norm_streaming_log", "B_O_norm_physics_log",
 )
 COMPARISON_PLOT_ORDER = (
     "optical_physics_comparison", "optical_paper_overlay",
@@ -49,6 +51,7 @@ COMPARISON_PLOT_ORDER = (
     "B_X_norm_overlay", "B_Y_norm_overlay", "number_of_sparks_overlay",
     "fraction_of_removed_exposure_overlay",
     "S_O_over_B_O_ratio_overlay", "B_O_norm_overlay",
+    "optical_physics_comparison_linear", "S_O_over_B_O_ratio_overlay_log", "B_O_norm_overlay_log",
 )
 
 

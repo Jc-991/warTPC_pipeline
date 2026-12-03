@@ -59,6 +59,7 @@ YLABEL.update(PROJECTION_METRICS)
 YLABEL['S_O_over_B_O_ratio'] = r'$S_O/B_O$ (dimensionless)'
 SPARK_METRICS = ('number_of_sparks', 'fraction_of_removed_exposure')
 OPTIONAL_METRICS = (*SPARK_METRICS, "X_mean", "Y_mean", "B_O_norm", "S_O_over_B_O_ratio")
+DUAL_SCALE_OPTICAL_METRICS = ("optical", "S_O_over_B_O_ratio", "B_O_norm")
 OPTICAL_RMS_FIELDS = ("X_mean_err", "Y_mean_err", "B_O_norm_err", "S_O_over_B_O_ratio_err")
 VP_LABEL = r'$V_{43+21}/P$ (kV bar$^{-1}$)'
 # PLOT_GUIDE: hollow squares for pressure runs, solid circles for voltage runs.
@@ -603,49 +604,53 @@ def comparison_plots(rows, folder, paper, warnings, notes, metrics=None, *, summ
     for metric in metrics:
         if metric in OPTIONAL_METRICS and not any(r.get(metric) is not None for r in rows):
             continue
-        scale = 'log' if metric in ('optical', 'v50') else 'linear'
-        fig, ax = plt.subplots(figsize=(9, 6))
-        grouped_points = {
-            d: points([r for r in rows if r['dataset'] == d], metric, lambda r: r.get('v_over_p'), scale)
-            for d in datasets
-        }
-        entries = [(d, color[d], kind[d]) for d, (pts, _) in grouped_points.items() if pts]
-        if hide_large_errors:
-            any_flag, hidden_errors = draw_comparison_points(
-                ax, grouped_points, entries, metric, scale, notes, 'comparison error bar hidden')
-            ax.grid(alpha=.2)
-            set_metric_limits(ax, metric, scale)
-        else:
-            allpts, used_all = [], []
-            for d, c, k in entries:
-                pts, used = grouped_points[d]
-                draw(ax, pts, c, k)
-                allpts.extend(pts)
-                used_all.extend(used)
-            clipped = finish(ax, scale, allpts, signed=metric in (*PROJECTION_METRICS, "S_O_over_B_O_ratio"))
-            if clipped:
-                warnings.append(f'{metric} comparison: upper error bar clipped for '
-                                + ', '.join(f"{used_all[i]['dataset']}/{used_all[i]['run']}" for i in clipped))
-            if metric in POSITION_METRICS:
-                ax.set_ylim(0, 256)
-            elif metric == "S_O_over_B_O_ratio":
-                ax.set_ylim(bottom=0)
-            any_flag, hidden_errors = any(p[3] for p in allpts), False
-        ax.set_xlabel(VP_LABEL)
-        ax.set_ylabel(YLABEL[metric])
-        legend(ax, entries, any_flag, hidden_errors=hidden_errors)
-        fig.tight_layout()
-        if metric in SPARK_METRICS and len(entries) == 1:
-            ax.set_title('One dataset with spark measurements')
-        filename = f'{metric}_overlay.png' if metric in OPTIONAL_METRICS else f'{metric}_physics_comparison.png'
-        summary_name = f'{metric}_physics_{scale}.png'
-        summary_plot = folder.parent / 'summary_plots' / summary_name
-        if len(entries) == 1 and entries[0][0] == summary_dataset and summary_plot.is_file():
-            shutil.copy2(summary_plot, folder / summary_name)
-        else:
-            add_figure_footnote(fig, footnote)
-            fig.savefig(folder / filename, dpi=150)
-        plt.close(fig)
+        default_scale = 'log' if metric in ('optical', 'v50') else 'linear'
+        scales = ('linear', 'log') if metric in DUAL_SCALE_OPTICAL_METRICS else (default_scale,)
+        for scale in scales:
+            fig, ax = plt.subplots(figsize=(9, 6))
+            grouped_points = {
+                d: points([r for r in rows if r['dataset'] == d], metric, lambda r: r.get('v_over_p'), scale)
+                for d in datasets
+            }
+            entries = [(d, color[d], kind[d]) for d, (pts, _) in grouped_points.items() if pts]
+            if hide_large_errors:
+                any_flag, hidden_errors = draw_comparison_points(
+                    ax, grouped_points, entries, metric, scale, notes, 'comparison error bar hidden')
+                ax.grid(alpha=.2)
+                set_metric_limits(ax, metric, scale)
+            else:
+                allpts, used_all = [], []
+                for d, c, k in entries:
+                    pts, used = grouped_points[d]
+                    draw(ax, pts, c, k)
+                    allpts.extend(pts)
+                    used_all.extend(used)
+                clipped = finish(ax, scale, allpts, signed=metric in (*PROJECTION_METRICS, "S_O_over_B_O_ratio"))
+                if clipped:
+                    warnings.append(f'{metric} comparison: upper error bar clipped for '
+                                    + ', '.join(f"{used_all[i]['dataset']}/{used_all[i]['run']}" for i in clipped))
+                if metric in POSITION_METRICS:
+                    ax.set_ylim(0, 256)
+                elif metric == "S_O_over_B_O_ratio" and scale == "linear":
+                    ax.set_ylim(bottom=0)
+                any_flag, hidden_errors = any(p[3] for p in allpts), False
+            ax.set_xlabel(VP_LABEL)
+            ax.set_ylabel(YLABEL[metric])
+            legend(ax, entries, any_flag, hidden_errors=hidden_errors)
+            fig.tight_layout()
+            if metric in SPARK_METRICS and len(entries) == 1:
+                ax.set_title('One dataset with spark measurements')
+            filename = f'{metric}_overlay.png' if metric in OPTIONAL_METRICS else f'{metric}_physics_comparison.png'
+            if scale != default_scale:
+                filename = f'{filename.removesuffix(".png")}_{scale}.png'
+            summary_name = f'{metric}_physics_{scale}.png'
+            summary_plot = folder.parent / 'summary_plots' / summary_name
+            if len(entries) == 1 and entries[0][0] == summary_dataset and summary_plot.is_file():
+                shutil.copy2(summary_plot, folder / summary_name)
+            else:
+                add_figure_footnote(fig, footnote)
+                fig.savefig(folder / filename, dpi=150)
+            plt.close(fig)
 
     if paper is None:
         return

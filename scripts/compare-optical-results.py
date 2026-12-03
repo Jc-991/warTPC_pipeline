@@ -31,7 +31,8 @@ def streaming_and_physics(rows, metrics, output, notes, footnote=None):
     run_positions = {(row["dataset"], row["run"]): index for index, row in enumerate(rows)}
 
     for metric in metrics:
-        for scale in (("linear", "log") if metric in ("optical", "v50") else ("linear",)):
+        scales = ("linear", "log") if metric in (*plot.DUAL_SCALE_OPTICAL_METRICS, "v50") else ("linear",)
+        for scale in scales:
             fig, ax = plot.plt.subplots(figsize=(max(9, 1.4 * len(groups)), 5.5), layout="constrained")
             ticks, labels = [], []
             for label, group in groups.items():
