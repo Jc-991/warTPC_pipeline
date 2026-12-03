@@ -120,6 +120,7 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
                           yscale="log"):
     """Plot individual or time-grouped ToT values with the cut marked."""
     from matplotlib import pyplot as plt
+    from matplotlib.offsetbox import AnchoredText
 
     counts, edges = np.histogram(tot, bins=128)
     fig, ax = plt.subplots(figsize=(8, 5), layout="constrained")
@@ -154,14 +155,19 @@ def save_tot_distribution(tot, output, removed=None, *, grouped=False, descripti
             ax.set_ylim(bottom=0)
         if description:  # narrower than the time plot: rule and window on separate lines
             ax.set_title(f"{ax.get_title()}\n" + description.replace("; ", ";\n"), fontsize=10)
+        statistics = plot_statistics(tot, edges[0], edges[-1], "ToT")
         if grouped:
-            ax.legend(loc="center", bbox_to_anchor=(0.58, 0.5))
+            right_edge = 0.98
+            stats_box = AnchoredText(
+                "\n".join(statistics), loc="upper right", prop={"size": 8},
+                bbox_to_anchor=(right_edge, 0.97), bbox_transform=ax.transAxes,
+                borderpad=0,
+            )
+            stats_box.patch.set(facecolor="white", edgecolor=".5", alpha=0.92)
+            ax.add_artist(stats_box)
+            ax.legend(loc="upper right", bbox_to_anchor=(right_edge, 0.72), borderaxespad=0)
         else:
             ax.legend()
-        statistics = plot_statistics(tot, edges[0], edges[-1], "ToT")
-        if grouped and yscale == "log":
-            draw_plot_statistics(ax, statistics, x=0.58, y=0.92, ha="center")
-        else:
             draw_plot_statistics(ax, statistics)
         fig.savefig(output, dpi=170)
     finally:

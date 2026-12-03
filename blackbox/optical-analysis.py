@@ -393,9 +393,9 @@ def tpx_analysis(poly_type,mean,sig,tot_collapse,hit_collapse,signal_sig, sideba
         
     if SAVE_SIGNAL_PLOTS or (save_standard_plot and axis == 1):
         tot = plt.figure(figsize=(10,10))
-        plt.imshow(perChipTOT)
+        plt.imshow(perChipTOT, origin="lower")
         plt.xlim(0, 256)
-        plt.ylim(256, 0)
+        plt.ylim(0, 256)
         plt.tick_params(axis='both', which='major', labelsize=20)
         plt.xlabel('X Pixel', fontsize=25)
         plt.ylabel('Y Pixel', fontsize=25)
