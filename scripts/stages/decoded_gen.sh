@@ -8,9 +8,9 @@ usage() {
 Usage: bash scripts/stages/decoded_gen.sh -i RAW_DIRECTORY -o DECODED_DIRECTORY [--dry-run]
 
 Finds .tpx3 files recursively in an extracted directory. Each file produces
-one .hdf5 and one .log beside it in the mirrored output tree. Existing nonempty
-HDF5 files are skipped. There is no per-file timer. Use --dry-run to list the
-input and output paths without running the decoder or creating directories.
+one .hdf5 in the mirrored output tree and one .log under logs/. Existing nonempty
+HDF5 files are skipped. There is no per-file timer. Use --dry-run to count
+input files without running the decoder or creating directories.
 EOF
 }
 
@@ -38,28 +38,30 @@ find "$input_root" -type f -iname '*.tpx3' -print0 |
   while IFS= read -r -d '' input; do
     relative=${input#"${input_root%/}"/}
     output="$output_root/${relative%.*}.hdf5"
-    log="${output%.hdf5}.log"
+    log="$output_root/logs/${relative%.*}.log"
 
     if (( dry_run )); then
-      printf '%s -> %s\n' "$input" "$output"
       planned=$((planned + 1))
       continue
     fi
     if [[ -s "$output" ]]; then
-      printf 'Skipping %s (already decoded)\n' "$relative"
+      printf '%s: already decoded\n' "$relative"
       skipped=$((skipped + 1))
       continue
     fi
 
     output_dir=$(dirname -- "$output")
-    mkdir -p -- "$output_dir" || die "cannot create $output_dir"
+    log_dir=$(dirname -- "$log")
+    mkdir -p -- "$output_dir" "$log_dir" || die "cannot create output or log directory for $relative"
     scratch=$(mktemp -d "$output_dir/.decode.XXXXXX") || die "cannot create temporary directory in $output_dir"
-    printf 'Decoding %s\n' "$relative"
+    printf '%s: decoding ...\n' "$relative"
+    start=$SECONDS
     if "$BLACKBOX/tpx3dump" -i "$input" -o "$scratch/output.hdf5" >"$log" 2>&1 &&
        [[ -s "$scratch/output.hdf5" ]] && mv -f -- "$scratch/output.hdf5" "$output"; then
       decoded=$((decoded + 1))
+      printf '%s: OK (%s s)\n' "$relative" "$((SECONDS - start))"
     else
-      printf 'Failed: %s (see %s)\n' "$relative" "$log" >&2
+      printf '%s: FAILED (see %s)\n' "$relative" "$log"
       failed=$((failed + 1))
     fi
     rm -f -- "$scratch/output.hdf5"
@@ -68,7 +70,7 @@ find "$input_root" -type f -iname '*.tpx3' -print0 |
 
   (( decoded + skipped + failed + planned > 0 )) || die "no .tpx3 files found under $input_root"
   if (( dry_run )); then
-    printf '%d files found\n' "$planned"
+    printf 'Files found: %d\n' "$planned"
   else
     printf '%d decoded, %d skipped, %d failed\n' "$decoded" "$skipped" "$failed"
   fi
