@@ -262,7 +262,8 @@ pairing=0
 [[ "$sparks" == on ]] && pairing=1
 
 echo; echo "=== optical ==="
-fit_opts=(-d "$dataset" --rebin-x "$rebin_x" --projection "$projection" ${selection:+--runs "$selection"})
+fit_opts=(-d "$dataset" --analysis "$REPO/past_scripts/optical_analysis.py"
+          --rebin-x "$rebin_x" --projection "$projection" ${selection:+--runs "$selection"})
 if [[ $pairing -eq 1 ]]; then
   echo "--- 1a. fit without spark removal (before/) ---"
   bash "$STAGES/fit.sh" -r "$results" --spark off "${fit_opts[@]}" || status=1
