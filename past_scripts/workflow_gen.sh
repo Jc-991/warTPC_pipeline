@@ -25,8 +25,8 @@ Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
 
   -i, --input     decoded dataset from decode.sh, e.g. ~/warTPC/decoded_data/<dataset>
                   (holds optical/<run>/output.hdf5 and settings.csv)
-                  or a decoded paper category: methane, pressure, or voltage
-  --raw DIR       matching extracted paper category with original settings.csv files
+                  or a paper category prepared by past_scripts/decoded_gen.sh
+  --raw DIR       original paper category for the older mirrored HDF5 layout
   --per-frame    fit each frame separately in multi-frame acquisitions
   -o, --output    results go to <output_dir>/<name>_results/ (analysis and plots)
                   each completed optical run writes a table and a readable summary
@@ -187,6 +187,19 @@ if compgen -G "$dataset/optical/*/rawdata_000000.tpx3" >/dev/null; then
   die "$name holds raw .tpx3 data; $decode_hint"
 fi
 [[ -d "$dataset/optical" ]] || die "$name has no optical/ folder; pass the decoded dataset (decoded_data/<dataset>)"
+
+if [[ -f "$dataset/decode_manifest.tsv" ]]; then
+  case "$stem" in
+    pressure|voltage) kind=${kind:-$stem} ;;
+  esac
+  awk -F '\t' -v runs="$selection" -v per_frame="$per_frame" '
+    BEGIN { n = split(runs, ids, ","); for (i = 1; i <= n; i++) selected[ids[i]] = 1 }
+    NR > 1 && (runs == "" || $1 in selected) && $3 == "independent" && !per_frame {
+      print $1 ": this is one frame of a multi-frame acquisition. Pass --per-frame for independent frame fits."
+      exit 1
+    }
+  ' "$dataset/decode_manifest.tsv" >&2 || exit 1
+fi
 
 # 2. Run selection and tools
 if [[ -n "$selection" ]]; then
