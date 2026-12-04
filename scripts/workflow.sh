@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ./workflow.sh -i decoded_data/<dataset> -o output/path/to/directory
 #               [--runs LIST] [--kind pressure|voltage] [--sparks on|off] [--veto adaptive|B,A|off]
-#               [--spark-iterative on|off] [--rebin-x off|N]
+#               [--spark-iterative on|off] [--projection both|x|y] [--rebin-x off|N]
 #
 # Starts from data decoded beforehand with scripts/stages/decode.sh (done once,
 # when a dataset is imported). Runs the optical stages in scripts/stages/ in
@@ -20,7 +20,7 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
                          [--kind pressure|voltage] [--sparks on|off] [--veto adaptive|B,A|off]
-                         [--spark-iterative on|off] [--rebin-x off|N]
+                         [--spark-iterative on|off] [--projection both|x|y] [--rebin-x off|N]
 
   -i, --input     decoded dataset from decode.sh, e.g. ~/warTPC/decoded_data/<dataset>
                   (holds optical/<run>/output.hdf5 and settings.csv)
@@ -39,6 +39,7 @@ Usage: $(basename "$0") -i <decoded_dataset_dir> -o <output_dir> [--runs LIST]
                   fixed seconds or off for 5 ms windows only.
   --spark-iterative on|off  repeat grouped spark detection until no new bins
                   are flagged (default: off). Applies to the spark-cut fit.
+  --projection both|x|y  select optical sideband projections (default: both).
   --rebin-x off|N  merge N adjacent X pixels in the optical fits (2, 4, 8, 16);
                   default: off
   -h, --help      show this help
@@ -52,7 +53,7 @@ EOF
 die() { echo "$*" >&2; exit 1; }
 
 cmdline="$0${*:+ $*}"
-name="" outdir="" kind="" sparks=remove rebin_x=off selection="" veto="" veto_given=0
+name="" outdir="" kind="" sparks=remove projection=both rebin_x=off selection="" veto="" veto_given=0
 spark_iterative=off
 if [[ "${WARTPC_SPARK_ITERATIVE:-0}" == 1 ]]; then
   spark_iterative=on
@@ -91,6 +92,9 @@ while [[ $# -gt 0 ]]; do
       [[ $# -ge 2 && ( "$2" == off || "$2" == adaptive || "$2" =~ ^[0-9.]+,[0-9.]+$ ) ]] \
         || die "--veto needs adaptive, BEFORE,AFTER in seconds, or off"
       veto="$2"; veto_given=1; shift 2 ;;
+    --projection)
+      [[ $# -ge 2 && "$2" =~ ^(both|x|y)$ ]] || die "--projection must be both, x or y"
+      projection="$2"; shift 2 ;;
     --rebin-x)
       [[ $# -ge 2 && "$2" =~ ^(off|1|2|4|8|16|on)$ ]] \
         || die "--rebin-x must be off or a bin width of 2, 4, 8 or 16"
@@ -182,7 +186,7 @@ pairing=0
 [[ "$sparks" == on ]] && pairing=1
 
 echo; echo "=== optical ==="
-fit_opts=(-d "$dataset" --rebin-x "$rebin_x" ${selection:+--runs "$selection"})
+fit_opts=(-d "$dataset" --rebin-x "$rebin_x" --projection "$projection" ${selection:+--runs "$selection"})
 if [[ $pairing -eq 1 ]]; then
   echo "--- 1a. fit without spark removal (before/) ---"
   bash "$STAGES/fit.sh" -r "$results" --spark off "${fit_opts[@]}" || status=1

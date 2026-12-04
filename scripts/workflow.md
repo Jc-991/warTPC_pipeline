@@ -88,6 +88,7 @@ Notes:
 | `--sparks on\|off` | Omit for one spark-cut fit. Use `on` for paired uncut and spark-cut fits or `off` for one uncut fit. |
 | `--veto adaptive\|B,A\|off` | Padding around each flagged window in the spark-cut fit (default `adaptive`) |
 | `--kind pressure\|voltage` | Whether this is a pressure or a voltage dataset, which sets the plot markers. Default: guessed from the dataset name (`pressure-pass-*`, `prp*`, `voltage-run-*`, `vr*`). If the guess fails, diamonds are used |
+| `--projection both\|x\|y` | Sideband projections used for optical signal and background. The default uses 30 fits per axis (60 total). X-only and Y-only use 30 fits. |
 | `--rebin-x off\|N` | X rebinning in the optical analysis: neighbouring X pixels merged in pairs for the 2D Gaussian fit **and** for the X projection before the sideband fits (see [rebinX(2)](#rebinx2-switch---rebin-x-onoff)). Default `off` = Matt's original analysis |
 | `-h, --help` | Show help |
 
@@ -311,7 +312,7 @@ plot has 128 bins):
 | `2D_integrated_ToT.png` | Integrated ToT image with the 2D Gaussian fit contours and the X signal/sideband edges | `signal-integral_x/2nd_degree/4to8/ToT-image.png` |
 | `x_projection_signal.png` | X projection after background subtraction | `signal-integral_x/2nd_degree/4to8/4to8_signal.png` |
 | `y_projection_signal.png` | Y projection after background subtraction | `signal-integral_y/2nd_degree/4to8/4to8_signal.png` |
-| `combined_integral_distribution.png` | Stacked X and Y signal integrals of all 60 settings; its mean is the run's S_O | `Total-Stacked-signal-integral.png` |
+| `combined_integral_distribution.png` | Stacked signal integrals for the selected projections; its mean is the run's normalized S_O | `Total-Stacked-signal-integral.png` |
 
 A run that failed has none of these; `plots/status.txt` says why (see below).
 

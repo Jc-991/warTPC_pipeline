@@ -10,6 +10,7 @@
 #   --spark remove   5 ms grouped spark cut; writes <results_dir>/optical/<run>/
 #   --veto adaptive or BEFORE,AFTER   pad each flagged window
 #   --into DIR       write to <results_dir>/DIR instead ("." = the top level)
+#   --projection both|x|y  select optical sideband projections (default: both)
 #   --analysis FILE  use another analysis script (default blackbox/optical-analysis.py)
 #
 # Reads <decoded_dataset_dir>/optical/<run>/{output.hdf5,settings.csv}. Each selected run's
@@ -22,7 +23,7 @@ source "$(dirname -- "$0")/common.sh"
 
 usage() { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; }
 
-results="" decoded_in="" spark="" veto="" into="" rebin_x=off analysis="" RUN_SELECTION=""
+results="" decoded_in="" spark="" veto="" into="" projection=both rebin_x=off analysis="" RUN_SELECTION=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0 ;;
@@ -36,6 +37,9 @@ while [[ $# -gt 0 ]]; do
       veto="$2"; shift 2 ;;
     --into) [[ $# -ge 2 ]] || die "--into needs a folder"; into="$2"; shift 2 ;;
     --runs) [[ $# -ge 2 ]] || die "--runs needs a list"; RUN_SELECTION="$2"; shift 2 ;;
+    --projection)
+      [[ $# -ge 2 && "$2" =~ ^(both|x|y)$ ]] || die "--projection must be both, x or y"
+      projection="$2"; shift 2 ;;
     --rebin-x)
       [[ $# -ge 2 && "$2" =~ ^(off|2|4|8|16)$ ]] || die "--rebin-x must be off, 2, 4, 8 or 16"
       rebin_x="$2"; shift 2 ;;
@@ -64,6 +68,7 @@ select_runs "${available[@]+"${available[@]}"}"
 (( ${#SELECTED[@]} > 0 )) || die "no decoded runs in $decoded"
 load_environment
 
+export WARTPC_PROJECTION="$projection"
 export WARTPC_SPARK_METHOD=grouped WARTPC_SPARK_MODE="$spark" WARTPC_REBIN=1 WARTPC_REBIN_X="$rebin_x"
 unset WARTPC_SPARK_VETO_ADAPTIVE WARTPC_SPARK_VETO_BEFORE_S WARTPC_SPARK_VETO_AFTER_S
 if [[ "$veto" == adaptive ]]; then
@@ -96,7 +101,7 @@ for run in "${SELECTED[@]}"; do
   echo "$run: fitting ..."
   {
     echo "# fit $run started $(date '+%Y-%m-%d %H:%M:%S') on $(hostname)"
-    echo "# spark $spark${veto:+, veto $veto}; rebin-x $rebin_x; analysis $analysis"
+    echo "# spark $spark${veto:+, veto $veto}; projection $projection; rebin-x $rebin_x; analysis $analysis"
   } > "$log"
   (cd "$BLACKBOX" && PYTHONPATH="$BLACKBOX${PYTHONPATH:+:$PYTHONPATH}" \
      "$PYTHON" "$analysis" "$dest/optical" "$run" output.hdf5) >>"$log" 2>&1

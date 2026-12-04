@@ -381,7 +381,8 @@ def analyse_runs(src, out, rms_limit, warnings, issues):
                     source = x_image
                 if source.is_file():
                     shutil.copy2(source, dst / name)
-                elif name != 'x_projection_signal.png' or not y_image.is_file():
+                elif not ((name == 'x_projection_signal.png' and y_image.is_file() and not x_image.is_file())
+                          or (name == 'y_projection_signal.png' and x_image.is_file() and not y_image.is_file())):
                     issues.append(f'{run}: missing optical/{run}/{rel}')
             for name in ('tot-vs-time-before-sparks.png', 'tot-vs-time-spark-removal.png',
                          'tot-vs-time-retained-hits.png',
